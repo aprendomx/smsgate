@@ -1,0 +1,12 @@
+#!/bin/sh
+# Ejecuta el CLI como el usuario del servicio y con su misma configuración, para
+# que nunca cree otra base ni archivos que el servicio no pueda abrir.
+set -eu
+if [ "$(id -un)" != smsgate ]; then
+	exec sudo -u smsgate -- "$0" "$@"
+fi
+set -a
+. /etc/smsgate/smsgate.env
+set +a
+cd /var/lib/smsgate
+exec /usr/local/lib/smsgate/smsgate "$@"

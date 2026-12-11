@@ -1,0 +1,15 @@
+#!/bin/sh
+# Respaldo diario. Usa .backup de SQLite: copiar el archivo a mano con el
+# servicio activo puede dejar una copia dañada.
+set -eu
+umask 077
+dir="${SMSGATE_BACKUP_DIR:-/var/lib/smsgate/backups}"
+keep="${SMSGATE_BACKUP_DAYS:-14}"
+out="$dir/smsgate-$(date +%Y%m%d-%H%M%S).db"
+mkdir -p "$dir"
+trap 'rm -f "$out" "$out.gz.tmp"' EXIT
+sqlite3 "$SMSGATE_DB" ".timeout 10000" ".backup '$out'"
+[ "$(sqlite3 "$out" 'PRAGMA integrity_check')" = ok ]
+gzip -c "$out" >"$out.gz.tmp"
+mv "$out.gz.tmp" "$out.gz"
+find "$dir" -name 'smsgate-*.db.gz' -mtime +"$keep" -delete

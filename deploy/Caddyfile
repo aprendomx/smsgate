@@ -1,0 +1,13 @@
+# Cambia el dominio. Caddy obtiene y renueva el certificado, redirige HTTP a
+# HTTPS y deja pasar el WebSocket sin configuración adicional.
+sms.example.com {
+	# El límite mayor es el de long-polling y /send; la API aplica los suyos.
+	request_body {
+		max_size 300KB
+	}
+	reverse_proxy 127.0.0.1:8080
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

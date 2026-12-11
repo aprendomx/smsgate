@@ -1,0 +1,15 @@
+[Unit]
+Description=Respaldo de smsgate
+
+[Service]
+Type=oneshot
+User=smsgate
+Group=smsgate
+EnvironmentFile=/etc/smsgate/smsgate.env
+ExecStart=/usr/local/lib/smsgate/smsgate-backup
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/smsgate
+ProtectHome=true
+PrivateTmp=true
+PrivateNetwork=true
