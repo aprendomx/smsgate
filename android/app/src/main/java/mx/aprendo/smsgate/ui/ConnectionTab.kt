@@ -35,7 +35,7 @@ import mx.aprendo.smsgate.service.GatewayService
 import mx.aprendo.smsgate.sms.granted
 
 @Composable
-fun ConnectionTab() {
+fun ConnectionTab(onIncomplete: () -> Unit) {
     val context = LocalContext.current
     val app = context.app
     val pairing by app.settings.pairing.collectAsState()
@@ -51,6 +51,7 @@ fun ConnectionTab() {
         if (error == null) {
             app.settings.save(Pairing(cleanUrl, newToken.trim()))
             GatewayService.start(context)
+            if (!isReady(context)) onIncomplete()
         }
     }
 

@@ -49,6 +49,17 @@ private val needs = buildList {
     if (Build.VERSION.SDK_INT >= 33) add(Need(Manifest.permission.POST_NOTIFICATIONS, "Mostrar el estado de la conexión"))
 }
 
+private fun batteryExempt(context: Context) =
+    context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+
+@SuppressLint("BatteryLife") // la app no se distribuye en Google Play
+private fun askBatteryExemption(context: Context) = context.startActivity(
+    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
+)
+
+/** Indica si la app ya tiene los permisos y la exención de batería. */
+fun isReady(context: Context) = needs.all { context.granted(it.permission) } && batteryExempt(context)
+
 @Composable
 fun DiagnosticsTab() {
     val context = LocalContext.current
@@ -79,6 +90,7 @@ private fun Permissions(context: Context, refresh: Int, onChange: () -> Unit) {
     val request = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
         asked = true
         onChange()
+        if (!batteryExempt(context)) askBatteryExemption(context)
     }
     Title("Permisos")
     needs.forEach { Text((if (it in missing) "✗ " else "✓ ") + it.why) }
@@ -98,23 +110,16 @@ private fun Permissions(context: Context, refresh: Int, onChange: () -> Unit) {
     }
 }
 
-@SuppressLint("BatteryLife") // la app no se distribuye en Google Play
 @Composable
 private fun Battery(context: Context, refresh: Int) {
-    val exempt = remember(refresh) {
-        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
-    }
+    val exempt = remember(refresh) { batteryExempt(context) }
     Title("Batería")
     if (exempt) {
         Text("✓ Sin restricciones")
         return
     }
     Text("✗ Android puede cortar la conexión para ahorrar batería")
-    Button({
-        context.startActivity(
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
-        )
-    }, Modifier.fillMaxWidth()) { Text("Quitar la restricción") }
+    Button({ askBatteryExemption(context) }, Modifier.fillMaxWidth()) { Text("Quitar la restricción") }
 }
 
 @Composable

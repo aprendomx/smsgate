@@ -53,7 +53,7 @@ private fun Main() {
                 }
             }
             when (tab) {
-                0 -> ConnectionTab()
+                0 -> ConnectionTab(onIncomplete = { tab = 2 })
                 1 -> MessagesTab()
                 else -> DiagnosticsTab()
             }
