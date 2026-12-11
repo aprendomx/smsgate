@@ -1,0 +1,11 @@
+{{define "title"}}Entrar{{end}}
+{{define "head"}}<h1>smsgate</h1>{{end}}
+{{define "live"}}
+<form method="post" action="/panel/login" class="login">
+{{with .Data}}<p class="alert" role="alert">{{.}}</p>{{end}}
+<label for="key">API key con permiso admin</label>
+<input id="key" name="key" type="password" autocomplete="current-password" required autofocus>
+<button>Entrar</button>
+<p class="muted">Se crea en el servidor con <code>smsgate apikey add "panel" --perm admin</code></p>
+</form>
+{{end}}

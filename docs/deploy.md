@@ -55,6 +55,7 @@ es un envoltorio que ejecuta el CLI con ese usuario y su configuración.
 ```bash
 smsgate phone add "android-oficina"        # escanea el QR con la app
 smsgate apikey add "monitoreo" --perm send,read
+smsgate apikey add "panel" --perm admin    # para entrar a https://tu-dominio/panel/
 smsgate webhook add https://... --events phone.offline,phone.online,message.received
 smsgate send 5512345678 "Prueba" --wait 60s
 ```

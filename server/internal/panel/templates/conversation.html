@@ -1,0 +1,10 @@
+{{define "title"}}{{.Data.Number}}{{end}}
+{{define "head"}}<h1>{{.Data.Number}}</h1>{{end}}
+{{define "live"}}
+{{if .Data.OptedOut}}<p class="alert">Este número pidió la baja: los envíos se rechazan.</p>{{end}}
+{{with .Next}}<p><a href="{{.}}">Mensajes anteriores</a></p>{{end}}
+<ol class="chat">
+{{range .Data.Items}}<li class="{{.Direction}}"><p>{{.Content}}</p>
+<small>{{template "time" .At}}{{with .Status}} {{template "badge" .}}{{end}}{{if eq .Direction "outbound"}} <a href="/panel/messages/{{path .ID}}">Detalle</a>{{end}}</small></li>
+{{end}}</ol>
+{{end}}

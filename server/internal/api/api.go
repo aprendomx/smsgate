@@ -13,6 +13,7 @@ import (
 
 	"github.com/aprendomx/smsgate/server/internal/core"
 	"github.com/aprendomx/smsgate/server/internal/httpx"
+	"github.com/aprendomx/smsgate/server/internal/panel"
 	"github.com/aprendomx/smsgate/server/internal/phone"
 	"github.com/aprendomx/smsgate/server/internal/store"
 )
@@ -42,6 +43,7 @@ func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger) ht
 	mux.Handle("GET /v1/phones", a.with(store.PermRead, a.phones))
 	mux.Handle("POST /send", a.legacy(store.PermSend, a.legacySend))
 	mux.Handle("GET /jobs/{id}", a.legacy(store.PermRead, a.legacyJob))
+	mux.Handle("/panel/", panel.New(st, hub, auth, log))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteError(w, log, core.Errorf("not_found", "ruta inexistente"))
 	})
@@ -83,7 +85,8 @@ func (a *api) logged(next http.Handler) http.Handler {
 		start, rec := time.Now(), &recorder{ResponseWriter: w}
 		next.ServeHTTP(rec, r)
 		level := slog.LevelInfo
-		if r.Pattern == "GET /health" || r.Pattern == "POST /v1/phone/poll" {
+		// Lo periódico, como las actualizaciones del panel con htmx, solo se ve en debug.
+		if r.Pattern == "GET /health" || r.Pattern == "POST /v1/phone/poll" || r.Header.Get("HX-Request") != "" {
 			level = slog.LevelDebug
 		}
 		a.log.Log(r.Context(), level, "http", "route", r.Pattern, "status", rec.code, "ms", time.Since(start).Milliseconds())

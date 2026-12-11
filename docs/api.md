@@ -6,8 +6,8 @@ Estado: aprobado e implementado.
 
 - Autenticación: `Authorization: Bearer <api_key>`. La llave es `sgk_` más 32 bytes
   aleatorios en base64url.
-- Permisos: `send` para enviar, `read` para consultar. `admin` incluye ambos; en la
-  fase 1 ningún endpoint lo exige, porque la administración es por CLI.
+- Permisos: `send` para enviar, `read` para consultar. `admin` incluye ambos
+  y da acceso al [panel web](panel.md); ningún endpoint de la API lo exige.
 - Una llave con `read` ve **todos** los mensajes, no solo los que creó.
 - Body de 64 KiB como máximo. Fechas en RFC 3339 UTC.
 

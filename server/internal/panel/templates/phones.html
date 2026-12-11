@@ -1,0 +1,18 @@
+{{define "title"}}Teléfonos{{end}}
+{{define "head"}}<h1>Teléfonos</h1>{{end}}
+{{define "live"}}
+{{range .Data}}<section class="phone">
+<h2>{{.Name}} <span class="badge {{if .Online}}delivered{{else}}failed{{end}}">{{if .Online}}En línea{{else}}Sin conexión{{end}}</span></h2>
+<dl>
+{{with .Number}}<dt>Número</dt><dd>{{.}}</dd>{{end}}
+<dt>Visto</dt><dd>{{with .LastSeen}}{{template "time" .}}{{else}}Nunca{{end}}</dd>
+<dt>Batería</dt><dd>{{with .Battery}}{{.}} %{{else}}—{{end}}{{if .Charging}}, cargando{{end}}</dd>
+<dt>Red</dt><dd>{{if eq .Network "wifi"}}Wi-Fi{{else if eq .Network "cellular"}}Datos móviles{{else if .Network}}Otra{{else}}—{{end}}</dd>
+<dt>Señal</dt><dd>{{with .Signal}}{{.}} de 4{{else}}—{{end}}</dd>
+<dt>SIM</dt><dd>{{range .Cards}}<div>{{or .Carrier "Sin nombre"}} (id {{.ID}}){{with .Number}} {{.}}{{end}}</div>{{else}}—{{end}}</dd>
+<dt>Versión</dt><dd>{{or .AppVersion "—"}}</dd>
+<dt>ID</dt><dd><code>{{.ID}}</code></dd>
+</dl>
+</section>
+{{else}}<p class="muted">No hay teléfonos. Da de alta uno en el servidor con <code>smsgate phone add "nombre"</code></p>{{end}}
+{{end}}

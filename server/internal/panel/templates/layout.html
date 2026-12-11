@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"historyCacheSize":0}'>
+<title>{{template "title" .}} · smsgate</title>
+<link rel="stylesheet" href="{{asset "panel.css"}}">
+<script src="{{asset "htmx-2.0.11.min.js"}}" defer></script>
+<script src="{{asset "panel.js"}}" defer></script>
+</head>
+<body>
+{{- if .Tab}}
+<header>
+<strong>smsgate</strong>
+<nav>
+<a href="/panel/"{{if eq .Tab "conversations"}} aria-current="page"{{end}}>Conversaciones</a>
+<a href="/panel/messages"{{if eq .Tab "messages"}} aria-current="page"{{end}}>Enviados</a>
+<a href="/panel/phones"{{if eq .Tab "phones"}} aria-current="page"{{end}}>Teléfonos</a>
+</nav>
+<form method="post" action="/panel/logout"><button class="link">Salir</button></form>
+</header>
+{{- end}}
+<main>
+{{template "head" .}}
+<div id="live"{{if .Refresh}} hx-get="" hx-trigger="every 10s" hx-select="#live" hx-swap="outerHTML"{{end}}>
+{{template "live" .}}
+</div>
+</main>
+</body>
+</html>
+{{define "time"}}<time datetime="{{.}}">{{.}}</time>{{end}}
+{{define "badge"}}<span class="badge {{.}}">{{status .}}</span>{{end}}

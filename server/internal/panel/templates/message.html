@@ -1,0 +1,22 @@
+{{define "title"}}Mensaje{{end}}
+{{define "head"}}<h1>Mensaje a <a href="/panel/conversations/{{path .Data.M.To}}">{{.Data.M.To}}</a></h1>{{end}}
+{{define "live"}}{{$m := .Data.M}}
+<blockquote>{{$m.Content}}</blockquote>
+<p>{{template "badge" $m.Status}} {{reason $m.Error}}</p>
+{{if .Data.CanResend}}
+<form method="post" action="/panel/messages/{{path $m.ID}}/resend" data-confirm="¿Enviar otra vez este SMS a {{$m.To}}? Ocupa {{$m.Parts}} {{if eq $m.Parts 1}}parte{{else}}partes{{end}}.">
+<button>Reenviar</button></form>
+{{end}}
+{{with .Data.ResentAs}}<p>Ya se reenvió: <a href="/panel/messages/{{path .}}">ver el reenvío</a></p>{{end}}
+<h2>Historial</h2>
+<ol class="history">
+{{range .Data.Events}}<li>{{template "time" .At}} {{template "badge" .Status}} {{reason .Error}}{{if not .Applied}} <small>(llegó tarde; no cambió el estado)</small>{{end}}</li>
+{{end}}</ol>
+<h2>Datos</h2>
+<dl>
+<dt>Teléfono</dt><dd>{{.Data.Phone}}</dd>
+<dt>SIM</dt><dd>{{with $m.SIM}}id {{.}}{{else}}Predeterminada{{end}}</dd>
+<dt>Partes</dt><dd>{{$m.Parts}}</dd>
+<dt>ID</dt><dd><code>{{$m.ID}}</code></dd>
+</dl>
+{{end}}

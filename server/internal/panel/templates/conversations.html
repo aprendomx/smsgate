@@ -1,0 +1,14 @@
+{{define "title"}}Conversaciones{{end}}
+{{define "head"}}<h1>Conversaciones</h1>{{end}}
+{{define "live"}}
+{{if .Data}}
+<ul class="threads">
+{{range .Data}}<li><a href="/panel/conversations/{{path .Number}}">
+<b>{{.Number}}</b>{{template "time" .Last.At}}
+<span>{{if eq .Last.Direction "outbound"}}Enviado: {{end}}{{short .Last.Content}}</span>
+<small>{{.Count}} {{if eq .Count 1}}mensaje{{else}}mensajes{{end}}</small>
+</a></li>
+{{end}}</ul>
+{{else}}<p class="muted">Todavía no hay mensajes.</p>{{end}}
+{{with .Next}}<p><a href="{{.}}">Más antiguas</a></p>{{end}}
+{{end}}

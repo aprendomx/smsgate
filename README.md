@@ -13,6 +13,7 @@ cliente ──HTTPS──► Caddy ──► smsgate (VPS) ◄──WSS── ap
 | [docs/deploy.md](docs/deploy.md) | instalar el servidor en un VPS |
 | [docs/android.md](docs/android.md) | preparar el teléfono, permisos y firma |
 | [docs/api.md](docs/api.md) | API HTTP, webhooks y compatibilidad con `smsd.py` |
+| [docs/panel.md](docs/panel.md) | panel web: conversaciones, enviados, reenvío y teléfonos |
 | [docs/protocol.md](docs/protocol.md) | protocolo entre teléfono y servidor |
 | [examples/](examples/) | curl, Python, Go y verificación de webhooks |
 
