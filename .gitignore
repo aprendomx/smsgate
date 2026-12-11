@@ -1,0 +1,13 @@
+.DS_Store
+# secretos y datos
+.env
+*.jks
+*.keystore
+local.properties
+*.db
+*.db-wal
+*.db-shm
+# builds
+/server/bin/
+/android/.gradle/
+/android/**/build/
