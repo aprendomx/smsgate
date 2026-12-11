@@ -86,6 +86,13 @@ class ProtocolTest {
     }
 
     @Test
+    fun `un pendiente ya confirmado no se reenvia mientras la lista se actualiza`() {
+        val link = Link().apply { ackTimeoutMs = 10 }
+        link.acked(link.sending("k", 100))
+        assertEquals(9, link.dueIn("k", 101))
+    }
+
+    @Test
     fun `backoff crece hasta 60 s y se reinicia`() {
         val backoff = Backoff(Random(1))
         repeat(50) { i ->
