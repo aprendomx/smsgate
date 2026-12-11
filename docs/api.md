@@ -1,6 +1,6 @@
 # API HTTP (v1)
 
-Estado: **borrador, pendiente de aprobación**.
+Estado: aprobado e implementado, salvo la compatibilidad con el prototipo.
 
 ## Generalidades
 
@@ -27,6 +27,7 @@ Estado: **borrador, pendiente de aprobación**.
 | 413 | `body_too_large` |
 | 422 | `invalid_number`, `opted_out` |
 | 429 | `too_many_attempts` (10 autenticaciones fallidas en 5 min desde una IP) |
+| 500 | `internal` (se registra en el log del servidor) |
 
 ### Paginación
 
@@ -278,6 +279,8 @@ firma:     sha256=2dccc0465d8065117a2e2df55e8b29ec4b3f4300bf7948cbe18edff65dce94
   esperas de 1 min, 5 min, 15 min, 1 h, 3 h, 7 h y 12 h (unas 23 h en total).
 - Cualquier otro 4xx o una redirección es un fallo definitivo.
 - Puede haber duplicados y desorden. Deduplica por `id`.
+- Las entregas terminadas se borran a los 30 días.
+- `smsgate webhook test <id>` envía un evento `webhook.test` firmado, sin reintentos.
 
 ### Destinos permitidos
 

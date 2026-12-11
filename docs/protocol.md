@@ -1,6 +1,6 @@
 # Protocolo teléfono ⇄ servidor (v1)
 
-Estado: **borrador, pendiente de aprobación**.
+Estado: aprobado e implementado en el servidor.
 
 El teléfono siempre abre la conexión. El transporte normal es WebSocket; si falla
 de forma persistente se usa long-polling HTTPS con los mismos mensajes.
@@ -272,5 +272,7 @@ Authorization: Bearer <phone_token>
   máximo).
 - Mientras una petición espera, el teléfono puede hacer otra con `wait_sec: 0`
   para entregar un `status` o un `inbound` sin demora.
-- Una sesión reemplazada recibe HTTP 409.
+- Una sesión reemplazada recibe HTTP 409 (`session_replaced`). Sin peticiones durante
+  1 min, la sesión termina.
+- `session` tiene de 8 a 64 caracteres y el body admite hasta 256 KiB.
 - Una respuesta perdida no pierde mensajes: sin `ack`, se reenvían.
