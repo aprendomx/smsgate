@@ -5,7 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -378,6 +381,68 @@ func (s *Store) Sweep(ctx context.Context, checkPhones bool) error {
 	})
 }
 
+// Event es un cambio de estado de un mensaje. Applied es falso si llegó tarde.
+type Event struct {
+	Status  core.Status
+	Error   *string
+	Applied bool
+	At      core.Time
+}
+
+// MessageEvents devuelve el historial de un mensaje en el orden en que se registró.
+func (s *Store) MessageEvents(ctx context.Context, id string) ([]Event, error) {
+	return collect(ctx, s.db, func(scan func(...any) error) (e Event, err error) {
+		err = scan(&e.Status, &e.Error, &e.Applied, &e.At)
+		return e, err
+	}, `SELECT status, error, applied, at FROM message_events WHERE message_id = ? ORDER BY id`, id)
+}
+
+// resendPrefix forma el request_id de un reenvío, que así no se puede repetir.
+const resendPrefix = "resend:"
+
+// ResentAs devuelve el id del mensaje que reenvía a otro, o "" si no se ha reenviado.
+func (s *Store) ResentAs(ctx context.Context, m Message) (id string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT id FROM messages WHERE to_number = ? AND request_id = ? ORDER BY id LIMIT 1`,
+		m.To, resendPrefix+m.ID).Scan(&id)
+	if isNoRows(err) {
+		return "", nil
+	}
+	return id, err
+}
+
+// Resend encola una copia de un mensaje que falló o expiró y devuelve la copia.
+// Repetirlo devuelve la misma. Si el teléfono original ya no existe, usa el
+// único activo con su SIM predeterminada.
+func (s *Store) Resend(ctx context.Context, apiKeyID, id string) (Message, error) {
+	m, err := s.Message(ctx, id)
+	if err != nil {
+		return m, err
+	}
+	if m.Status != core.Failed && m.Status != core.Expired {
+		return m, core.Errorf("invalid_request", "solo se puede reenviar un mensaje que falló o expiró")
+	}
+	if prev, err := s.ResentAs(ctx, m); err != nil {
+		return m, err
+	} else if prev != "" {
+		return s.Message(ctx, prev)
+	}
+	r := NewMessages{APIKeyID: apiKeyID, RequestID: resendPrefix + m.ID, To: []string{m.To}, Content: m.Content,
+		PhoneID: m.PhoneID, SIM: m.SIM}
+	if ok, err := s.PhoneActive(ctx, m.PhoneID); err != nil {
+		return m, err
+	} else if !ok {
+		r.PhoneID, r.SIM = "", nil
+	}
+	acc, rej, err := s.CreateMessages(ctx, r)
+	if err != nil {
+		return m, err
+	}
+	if len(rej) > 0 {
+		return m, core.Errorf(rej[0].Code, "el número no acepta mensajes")
+	}
+	return s.Message(ctx, acc[0].ID)
+}
+
 // Message busca un mensaje saliente.
 func (s *Store) Message(ctx context.Context, id string) (Message, error) {
 	return one(collect(ctx, s.db, scanMessage, messageCols+` WHERE id = ?`, id))
@@ -394,6 +459,33 @@ type Page struct {
 type Cursor struct {
 	At core.Time
 	ID string
+}
+
+// String codifica el cursor para una URL.
+func (c Cursor) String() string {
+	return base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%d:%s", int64(c.At), c.ID))
+}
+
+// ParseCursor lee un cursor codificado con String.
+func ParseCursor(v string) (*Cursor, error) {
+	b, err := base64.RawURLEncoding.DecodeString(v)
+	at, id, ok := strings.Cut(string(b), ":")
+	ms, perr := strconv.ParseInt(at, 10, 64)
+	if err != nil || !ok || perr != nil {
+		return nil, core.Errorf("invalid_request", "cursor inválido")
+	}
+	return &Cursor{At: core.Time(ms), ID: id}, nil
+}
+
+// Cut quita el elemento extra de una lista pedida con limit y devuelve el
+// cursor de la siguiente página, o nil si no hay más.
+func Cut[T any](list []T, limit int, pos func(T) Cursor) ([]T, *string) {
+	if len(list) < limit {
+		return list, nil
+	}
+	list = list[:limit-1]
+	s := pos(list[len(list)-1]).String()
+	return list, &s
 }
 
 func (p Page) args() (since, at core.Time, id string, limit int) {

@@ -232,6 +232,12 @@ func (s *Store) APIKeyByToken(ctx context.Context, token string) (APIKey, error)
 	return k, err
 }
 
+// APIKeyActive indica si la llave existe y no está revocada.
+func (s *Store) APIKeyActive(ctx context.Context, id string) (ok bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM api_keys WHERE id = ? AND revoked_at IS NULL)`, id).Scan(&ok)
+	return ok, err
+}
+
 // RevokeAPIKey invalida una llave.
 func (s *Store) RevokeAPIKey(ctx context.Context, id string) error {
 	return affected(s.db.ExecContext(ctx, `UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, s.now(), id))

@@ -115,6 +115,40 @@ func (s *Store) Conversation(ctx context.Context, number string, p Page) ([]Item
 		) WHERE (at, id) < (?2, ?3) ORDER BY at DESC, id DESC LIMIT ?4`, number, at, id, limit)
 }
 
+// Thread resume la conversación con un número.
+type Thread struct {
+	Number string
+	Count  int
+	Last   Item
+}
+
+// Threads lista las conversaciones, de la más reciente a la más antigua.
+// El ID del cursor es el número.
+func (s *Store) Threads(ctx context.Context, p Page) ([]Thread, error) {
+	_, at, number, limit := p.args()
+	list, err := collect(ctx, s.db, func(scan func(...any) error) (t Thread, err error) {
+		err = scan(&t.Number, &t.Last.At, &t.Count)
+		return t, err
+	}, `SELECT number, max(at) AS last, sum(n) FROM (
+			SELECT to_number AS number, max(created_at) AS at, count(*) AS n FROM messages GROUP BY to_number
+			UNION ALL
+			SELECT from_number, max(received_at), count(*) FROM inbound_messages GROUP BY from_number
+		) GROUP BY number HAVING (last, number) < (?, ?) ORDER BY last DESC, number DESC LIMIT ?`, at, number, limit)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		items, err := s.Conversation(ctx, list[i].Number, Page{Limit: 1})
+		if err != nil {
+			return nil, err
+		}
+		if len(items) > 0 {
+			list[i].Last = items[0]
+		}
+	}
+	return list, nil
+}
+
 // OptOut es un número dado de baja.
 type OptOut struct {
 	Number    string

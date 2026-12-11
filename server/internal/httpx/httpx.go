@@ -86,7 +86,7 @@ type Auth struct {
 
 // Phone autentica a un teléfono. Si falla, ya escribió la respuesta.
 func (a *Auth) Phone(w http.ResponseWriter, r *http.Request) (store.Phone, bool) {
-	p, err := check(a, w, r, core.PhoneTokenPrefix, a.Store.PhoneByToken)
+	p, err := check(a, w, r, bearer(r), core.PhoneTokenPrefix, a.Store.PhoneByToken)
 	if err != nil {
 		WriteError(w, a.Log, err)
 	}
@@ -96,14 +96,27 @@ func (a *Auth) Phone(w http.ResponseWriter, r *http.Request) (store.Phone, bool)
 // APIKey autentica una llave y exige un permiso. Si falla, solo escribe cabeceras:
 // quien llama responde con el error.
 func (a *Auth) APIKey(w http.ResponseWriter, r *http.Request, perm string) (store.APIKey, error) {
-	k, err := check(a, w, r, core.APIKeyPrefix, a.Store.APIKeyByToken)
+	return a.Key(w, r, bearer(r), perm)
+}
+
+// Key valida una llave que no viene en Authorization, con las reglas de APIKey.
+func (a *Auth) Key(w http.ResponseWriter, r *http.Request, key, perm string) (store.APIKey, error) {
+	k, err := check(a, w, r, key, core.APIKeyPrefix, a.Store.APIKeyByToken)
 	if err == nil && !k.Can(perm) {
 		err = core.Errorf("forbidden", "la llave no tiene el permiso %s", perm)
 	}
 	return k, err
 }
 
-func check[T any](a *Auth, w http.ResponseWriter, r *http.Request, prefix string,
+func bearer(r *http.Request) string {
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return token
+}
+
+func check[T any](a *Auth, w http.ResponseWriter, r *http.Request, token, prefix string,
 	find func(context.Context, string) (T, error),
 ) (T, error) {
 	var zero T
@@ -112,10 +125,9 @@ func check[T any](a *Auth, w http.ResponseWriter, r *http.Request, prefix string
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		return zero, core.Errorf("too_many_attempts", "demasiados intentos fallidos")
 	}
-	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	err := error(store.ErrNotFound)
 	v := zero
-	if strings.EqualFold(scheme, "Bearer") && strings.HasPrefix(token, prefix) {
+	if strings.HasPrefix(token, prefix) {
 		v, err = find(r.Context(), token)
 	}
 	if errors.Is(err, store.ErrNotFound) {

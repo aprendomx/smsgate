@@ -2,9 +2,7 @@
 package api
 
 import (
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -169,7 +167,7 @@ func (a *api) listMessages(w http.ResponseWriter, r *http.Request, _ store.APIKe
 	if err != nil {
 		return err
 	}
-	list, next := cut(list, p.Limit, func(m store.Message) store.Cursor { return store.Cursor{At: m.CreatedAt, ID: m.ID} })
+	list, next := store.Cut(list, p.Limit, func(m store.Message) store.Cursor { return store.Cursor{At: m.CreatedAt, ID: m.ID} })
 	httpx.WriteJSON(w, 200, map[string]any{"messages": list, "next_cursor": next})
 	return nil
 }
@@ -195,7 +193,7 @@ func (a *api) listInbound(w http.ResponseWriter, r *http.Request, _ store.APIKey
 	if err != nil {
 		return err
 	}
-	list, next := cut(list, p.Limit, func(m store.Inbound) store.Cursor { return store.Cursor{At: m.ReceivedAt, ID: m.ID} })
+	list, next := store.Cut(list, p.Limit, func(m store.Inbound) store.Cursor { return store.Cursor{At: m.ReceivedAt, ID: m.ID} })
 	httpx.WriteJSON(w, 200, map[string]any{"inbound": list, "next_cursor": next})
 	return nil
 }
@@ -217,7 +215,7 @@ func (a *api) conversation(w http.ResponseWriter, r *http.Request, _ store.APIKe
 	if err != nil {
 		return err
 	}
-	list, next := cut(list, p.Limit, func(i store.Item) store.Cursor { return store.Cursor{At: i.At, ID: i.ID} })
+	list, next := store.Cut(list, p.Limit, func(i store.Item) store.Cursor { return store.Cursor{At: i.At, ID: i.ID} })
 	slices.Reverse(list)
 	httpx.WriteJSON(w, 200, map[string]any{"number": n, "opted_out": out, "items": list, "next_cursor": next})
 	return nil
@@ -256,24 +254,9 @@ func page(q url.Values) (p store.Page, err error) {
 		p.Since = core.FromTime(t)
 	}
 	if v := q.Get("cursor"); v != "" {
-		b, err := base64.RawURLEncoding.DecodeString(v)
-		at, id, ok := strings.Cut(string(b), ":")
-		ms, perr := strconv.ParseInt(at, 10, 64)
-		if err != nil || !ok || perr != nil {
-			return p, core.Errorf("invalid_request", "cursor inválido")
+		if p.Before, err = store.ParseCursor(v); err != nil {
+			return p, err
 		}
-		p.Before = &store.Cursor{At: core.Time(ms), ID: id}
 	}
 	return p, nil
-}
-
-// cut quita el elemento extra y calcula el cursor de la siguiente página.
-func cut[T any](list []T, limit int, pos func(T) store.Cursor) ([]T, *string) {
-	if len(list) < limit {
-		return list, nil
-	}
-	list = list[:limit-1]
-	c := pos(list[len(list)-1])
-	s := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%d:%s", int64(c.At), c.ID))
-	return list, &s
 }

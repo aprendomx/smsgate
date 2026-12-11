@@ -444,3 +444,60 @@ func TestWebhookContent(t *testing.T) {
 	e.ok(e.RemoveWebhook(e.ctx, h.ID))
 	e.ok(e.PurgeDeliveries(e.ctx, 0))
 }
+
+func TestResend(t *testing.T) {
+	e := setup(t)
+	keyID, _, err := e.AddAPIKey(e.ctx, "admin", PermAdmin)
+	e.ok(err)
+	id := e.create("hola", "5512345678")
+	_, err = e.Resend(e.ctx, keyID, id)
+	e.code(err, "invalid_request") // sigue en cola
+
+	e.claim(10)
+	e.status(id, core.Failed, "sms_no_service")
+	first, err := e.Resend(e.ctx, keyID, id)
+	e.ok(err)
+	if first.ID == id || first.Content != "hola" || first.Status != core.Queued {
+		t.Fatalf("%+v", first)
+	}
+	other, _, err := e.AddAPIKey(e.ctx, "otra", PermAdmin)
+	e.ok(err)
+	again, err := e.Resend(e.ctx, other, id)
+	e.ok(err)
+	if again.ID != first.ID {
+		t.Fatal("un segundo reenvío creó otro mensaje")
+	}
+	e.want(id, core.Failed, "sms_no_service")
+	if _, err := e.Resend(e.ctx, keyID, "nada"); err != ErrNotFound {
+		t.Fatal(err)
+	}
+}
+
+func TestThreads(t *testing.T) {
+	e := setup(t)
+	e.create("uno", "5511111111")
+	e.create("dos", "5522222222")
+	e.inbound("a", "TELCEL", "saldo")
+	e.inbound("b", "5511111111", "respuesta")
+	seen := map[string]Thread{}
+	var p = Page{Limit: 2}
+	for range 5 {
+		list, err := e.Threads(e.ctx, p)
+		e.ok(err)
+		list, next := Cut(list, 2, func(t Thread) Cursor { return Cursor{t.Last.At, t.Number} })
+		for _, th := range list {
+			if _, dup := seen[th.Number]; dup {
+				t.Fatalf("%s repetido", th.Number)
+			}
+			seen[th.Number] = th
+		}
+		if next == nil {
+			break
+		}
+		p.Before, err = ParseCursor(*next)
+		e.ok(err)
+	}
+	if len(seen) != 3 || seen["+525511111111"].Count != 2 || seen["TELCEL"].Last.Content != "saldo" {
+		t.Fatalf("%+v", seen)
+	}
+}
