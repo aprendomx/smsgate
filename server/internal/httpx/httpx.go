@@ -38,17 +38,22 @@ type ErrorBody struct {
 	Message string `json:"message"`
 }
 
-// WriteError traduce un error a HTTP. Los errores internos no exponen detalles.
-func WriteError(w http.ResponseWriter, log *slog.Logger, err error) {
+// Describe traduce un error a HTTP. Los errores internos se registran sin exponer detalles.
+func Describe(log *slog.Logger, err error) (int, ErrorBody) {
 	var ce *core.Error
-	if !errors.As(err, &ce) || httpStatus[ce.Code] == 0 {
-		if !errors.Is(err, context.Canceled) {
-			log.Error("error interno", "err", err)
-		}
-		WriteJSON(w, 500, map[string]any{"error": ErrorBody{"internal", "error interno"}})
-		return
+	if errors.As(err, &ce) && httpStatus[ce.Code] != 0 {
+		return httpStatus[ce.Code], ErrorBody{ce.Code, ce.Msg}
 	}
-	WriteJSON(w, httpStatus[ce.Code], map[string]any{"error": ErrorBody{ce.Code, ce.Msg}})
+	if !errors.Is(err, context.Canceled) {
+		log.Error("error interno", "err", err)
+	}
+	return http.StatusInternalServerError, ErrorBody{"internal", "error interno"}
+}
+
+// WriteError responde con un error.
+func WriteError(w http.ResponseWriter, log *slog.Logger, err error) {
+	code, body := Describe(log, err)
+	WriteJSON(w, code, map[string]any{"error": body})
 }
 
 // ReadJSON lee un body JSON de tamaño limitado.
@@ -81,28 +86,31 @@ type Auth struct {
 
 // Phone autentica a un teléfono. Si falla, ya escribió la respuesta.
 func (a *Auth) Phone(w http.ResponseWriter, r *http.Request) (store.Phone, bool) {
-	return check(a, w, r, core.PhoneTokenPrefix, a.Store.PhoneByToken)
+	p, err := check(a, w, r, core.PhoneTokenPrefix, a.Store.PhoneByToken)
+	if err != nil {
+		WriteError(w, a.Log, err)
+	}
+	return p, err == nil
 }
 
-// APIKey autentica una llave y exige un permiso. Si falla, ya escribió la respuesta.
-func (a *Auth) APIKey(w http.ResponseWriter, r *http.Request, perm string) (store.APIKey, bool) {
-	k, ok := check(a, w, r, core.APIKeyPrefix, a.Store.APIKeyByToken)
-	if ok && !k.Can(perm) {
-		WriteError(w, a.Log, core.Errorf("forbidden", "la llave no tiene el permiso %s", perm))
-		return k, false
+// APIKey autentica una llave y exige un permiso. Si falla, solo escribe cabeceras:
+// quien llama responde con el error.
+func (a *Auth) APIKey(w http.ResponseWriter, r *http.Request, perm string) (store.APIKey, error) {
+	k, err := check(a, w, r, core.APIKeyPrefix, a.Store.APIKeyByToken)
+	if err == nil && !k.Can(perm) {
+		err = core.Errorf("forbidden", "la llave no tiene el permiso %s", perm)
 	}
-	return k, ok
+	return k, err
 }
 
 func check[T any](a *Auth, w http.ResponseWriter, r *http.Request, prefix string,
 	find func(context.Context, string) (T, error),
-) (T, bool) {
+) (T, error) {
 	var zero T
 	ip := ClientIP(r, a.Proxies)
 	if wait := a.blocked(ip); wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		WriteError(w, a.Log, core.Errorf("too_many_attempts", "demasiados intentos fallidos"))
-		return zero, false
+		return zero, core.Errorf("too_many_attempts", "demasiados intentos fallidos")
 	}
 	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	err := error(store.ErrNotFound)
@@ -114,13 +122,9 @@ func check[T any](a *Auth, w http.ResponseWriter, r *http.Request, prefix string
 		a.fail(ip)
 		a.Log.Warn("autenticación fallida", "ip", ip)
 		w.Header().Set("WWW-Authenticate", "Bearer")
-		WriteError(w, a.Log, core.Errorf("unauthorized", "credencial inválida"))
-		return zero, false
-	} else if err != nil {
-		WriteError(w, a.Log, err)
-		return zero, false
+		return zero, core.Errorf("unauthorized", "credencial inválida")
 	}
-	return v, true
+	return v, err
 }
 
 func recent(ts []time.Time) []time.Time {

@@ -46,10 +46,12 @@ func TestAuthLimit(t *testing.T) {
 		r.Header.Set("X-Forwarded-For", ip)
 		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
-		if _, ok := a.APIKey(w, r, perm); ok {
+		_, err := a.APIKey(w, r, perm)
+		if err == nil {
 			return 200
 		}
-		return w.Code
+		code, _ := Describe(a.Log, err)
+		return code
 	}
 	if c := try("1.1.1.1", key, "read"); c != 200 {
 		t.Fatal(c)

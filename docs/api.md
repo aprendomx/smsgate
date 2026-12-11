@@ -1,6 +1,6 @@
 # API HTTP (v1)
 
-Estado: aprobado e implementado, salvo la compatibilidad con el prototipo.
+Estado: aprobado e implementado.
 
 ## Generalidades
 
@@ -291,6 +291,60 @@ la IP real de cada conexión, para que un cambio de DNS no lo evite.
 
 ## Compatibilidad con el prototipo
 
-**Pendiente.** `POST /send` y `GET /jobs/{id}` se definirán a partir de
-`reference/smsd.py`, que todavía no está en el repo. Falta confirmar los nombres de
-campos, los estados, el formato del id y si el prototipo usa autenticación.
+`POST /send` y `GET /jobs/{id}` conservan la forma de `reference/smsd.py`. Para
+mover un script basta con cambiar la URL y usar como token una API key con los
+permisos `send,read`. El propio `smsd.py send` funciona con `SMSD_URL` y
+`SMSD_TOKEN`.
+
+### `POST /send`
+
+```json
+{"to":["5512345678","+525587654321"],"message":"Servidor web-1 caído"}
+```
+
+Respuesta `202`:
+
+```json
+{"jobs":[{"id":"01JERZ6Q8W3N5T7V9X1Y2Z3A4B","to":"+525512345678"},{"id":"01JERZ6Q8W3N5T7V9X1Y2Z3A4C","to":"+525587654321"}]}
+```
+
+- Si un número es inválido, responde `400` y no envía a ninguno, igual que el prototipo.
+- Los números dados de baja se omiten de `jobs` y aparecen en un campo adicional,
+  `rejected`. Si todos lo están, responde `400`.
+- Los errores son un string: `{"error":"faltan 'to' y/o 'message'"}`.
+
+### `GET /jobs/{id}`
+
+```json
+{
+  "id":"01JERZ6Q8W3N5T7V9X1Y2Z3A4B",
+  "to":"+525512345678",
+  "message":"Servidor web-1 caído",
+  "status":"delivered",
+  "attempts":1,
+  "created":"2026-12-10T12:00:00",
+  "submitted":"2026-12-10T12:00:00",
+  "sent":"2026-12-10T18:00:03.120Z",
+  "delivered":"2026-12-10T18:00:06.900Z"
+}
+```
+
+- `status` es `queued`, `submitted` (nuestro `dispatched`), `sent`, `delivered`,
+  `failed` o `expired`. Ya no aparecen `sending` ni `retrying`.
+- Cada fecha y `error` solo aparecen cuando existen. `created` y `submitted` van en
+  la hora local del servidor, sin zona, como en el prototipo.
+
+### Diferencias con el prototipo
+
+| | Prototipo | smsgate |
+|---|---|---|
+| Token | opcional | obligatorio |
+| Id | 12 caracteres hexadecimales | ULID de 26 caracteres |
+| `provider_id`, `provider_status` | presentes | no existen |
+| Destinatarios por petición | sin límite | 100 |
+| Largo del mensaje | sin límite | 10 partes |
+| Número repetido en la lista | dos SMS | un SMS; el job se repite en la respuesta |
+| `GET /health` | `backend`, `ready`, `queued`, `status`, `error` | `ok`, `phones_online` |
+| `POST /webhooks/httpsms` | presente | no existe |
+
+Con varios teléfonos activos `/send` responde `400`, porque no permite elegir uno.

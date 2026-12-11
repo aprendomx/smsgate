@@ -364,3 +364,52 @@ func TestOptOutAndConversation(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestLegacyAPI(t *testing.T) {
+	w := start(t)
+	v := w.call("POST", "/send", `{"to":["5512345678","tel: +52 55 8765/4321","5512345678"],"message":"  hola  "}`, 202)
+	jobs := v["jobs"].([]any)
+	id := func(i int) string { return jobs[i].(map[string]any)["id"].(string) }
+	if len(jobs) != 3 || id(0) != id(2) || id(0) == id(1) || jobs[1].(map[string]any)["to"] != "+525587654321" || v["rejected"] != nil {
+		t.Fatalf("%v", v)
+	}
+	if j := w.call("GET", "/jobs/"+id(0), "", 200); j["status"] != "queued" || j["message"] != "hola" || j["sent"] != nil || j["error"] != nil {
+		t.Fatalf("%v", j)
+	}
+	c := w.raw()
+	w.read(c, "send")
+	if j := w.call("GET", "/jobs/"+id(0), "", 200); j["status"] != "submitted" || len(j["submitted"].(string)) != len("2006-01-02T15:04:05") {
+		t.Fatalf("%v", j)
+	}
+	p, _ := w.phone(fakephone.Options{})
+	w.reaches(id(0), "delivered")
+	if j := w.call("GET", "/jobs/"+id(0), "", 200); j["status"] != "delivered" || j["sent"] == nil || j["delivered"] == nil {
+		t.Fatalf("%v", j)
+	}
+
+	p.Receive("5512345678", "STOP")
+	w.eventually("baja", func() bool { out, _ := w.st.IsOptedOut(t.Context(), "+525512345678"); return out })
+	v = w.call("POST", "/send", `{"to":["5512345678","5587654321"],"message":"x"}`, 202)
+	if len(v["jobs"].([]any)) != 1 || len(v["rejected"].([]any)) != 1 {
+		t.Fatalf("%v", v)
+	}
+	before := len(w.call("GET", "/v1/messages", "", 200)["messages"].([]any))
+	for _, body := range []string{
+		`{"to":["5587654321","12"],"message":"x"}`, // uno inválido detiene a todos
+		`{"to":"5512345678","message":"x"}`, `{"to":"5587654321","message":" "}`, `{"to":[],"message":"x"}`, `{"to":"","message":"x"}`, `{`,
+	} {
+		if _, ok := w.call("POST", "/send", body, 400)["error"].(string); !ok {
+			t.Errorf("%s: error debe ser un string", body)
+		}
+	}
+	if n := len(w.call("GET", "/v1/messages", "", 200)["messages"].([]any)); n != before {
+		t.Errorf("se encolaron %d mensajes de más", n-before)
+	}
+	if e := w.call("GET", "/jobs/abc", "", 404)["error"]; e != "no existe" {
+		t.Errorf("%v", e)
+	}
+	w.key = "mala"
+	if _, ok := w.call("GET", "/jobs/"+id(0), "", 401)["error"].(string); !ok {
+		t.Error("error debe ser un string")
+	}
+}

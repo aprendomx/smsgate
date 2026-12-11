@@ -42,6 +42,8 @@ func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger) ht
 	mux.Handle("GET /v1/inbound/{id}", a.with(store.PermRead, a.getInbound))
 	mux.Handle("GET /v1/conversations/{number}", a.with(store.PermRead, a.conversation))
 	mux.Handle("GET /v1/phones", a.with(store.PermRead, a.phones))
+	mux.Handle("POST /send", a.legacy(store.PermSend, a.legacySend))
+	mux.Handle("GET /jobs/{id}", a.legacy(store.PermRead, a.legacyJob))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteError(w, log, core.Errorf("not_found", "ruta inexistente"))
 	})
@@ -52,11 +54,11 @@ type handler func(w http.ResponseWriter, r *http.Request, k store.APIKey) error
 
 func (a *api) with(perm string, h handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		k, ok := a.auth.APIKey(w, r, perm)
-		if !ok {
-			return
+		k, err := a.auth.APIKey(w, r, perm)
+		if err == nil {
+			err = h(w, r, k)
 		}
-		if err := h(w, r, k); err != nil {
+		if err != nil {
 			httpx.WriteError(w, a.log, err)
 		}
 	})
