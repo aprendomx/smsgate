@@ -58,10 +58,12 @@ func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger) ht
 		"status": func(s core.Status) string { return statusNames[s] },
 		"reason": reason,
 		"short":  short,
+		"perm":   func(p string) string { return permNames[p] },
+		"has":    func(list []string, v string) bool { return slices.Contains(list, v) },
 	}
-	for _, name := range []string{"login", "error", "conversations", "conversation", "messages", "message", "phones"} {
+	for _, name := range []string{"login", "error", "conversations", "conversation", "messages", "message", "phones", "keys", "key"} {
 		p.pages[name] = template.Must(template.New("layout.html").Funcs(funcs).
-			ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
+			ParseFS(files, "templates/layout.html", "templates/access.html", "templates/"+name+".html"))
 	}
 
 	mux := http.NewServeMux()
@@ -79,6 +81,11 @@ func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger) ht
 	mux.Handle("GET /panel/messages/{id}", p.with(p.message))
 	mux.Handle("POST /panel/messages/{id}/resend", p.with(p.resend))
 	mux.Handle("GET /panel/phones", p.with(p.phones))
+	mux.Handle("GET /panel/keys", p.with(p.keys))
+	mux.Handle("POST /panel/keys", p.with(p.createKey))
+	mux.Handle("GET /panel/keys/{id}", p.with(p.key))
+	mux.Handle("POST /panel/keys/{id}", p.with(p.updateKey))
+	mux.Handle("POST /panel/keys/{id}/revoke", p.with(p.revokeKey))
 	mux.Handle("/panel/", p.with(func(http.ResponseWriter, *http.Request, session) error { return store.ErrNotFound }))
 
 	sameOrigin := http.NewCrossOriginProtection().Handler(mux)
@@ -143,6 +150,11 @@ func (p *panel) with(h handler) http.Handler {
 func (p *panel) fail(w http.ResponseWriter, err error) {
 	code, body := httpx.Describe(p.log, err)
 	p.render(w, code, "error", view{Tab: "error", Data: body.Message})
+}
+
+func httpxDescribe(p *panel, err error) (int, string) {
+	code, body := httpx.Describe(p.log, err)
+	return code, body.Message
 }
 
 func (p *panel) login(w http.ResponseWriter, r *http.Request) {

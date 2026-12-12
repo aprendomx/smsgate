@@ -1,0 +1,30 @@
+{{define "title"}}API keys{{end}}
+{{define "head"}}<h1>API keys</h1>{{end}}
+{{define "live"}}{{$v := .Data}}
+{{with $v.Created}}<div class="created" role="status">
+<p><b>Llave «{{.Name}}» creada.</b> Cópiala ahora: no se volverá a mostrar.</p>
+<p><code id="new-key">{{.Key}}</code> <button type="button" data-copy="new-key">Copiar</button></p>
+</div>{{end}}
+{{with $v.Error}}<p class="alert" role="alert">{{.}}</p>{{end}}
+
+{{if $v.Active}}
+<div class="scroll"><table>
+<thead><tr><th>Nombre</th><th>Permisos</th><th>Teléfonos</th><th>Último uso</th></tr></thead>
+<tbody>
+{{range $v.Active}}<tr><td><a href="/panel/keys/{{path .ID}}">{{.Name}}</a>{{if eq .ID $v.Self}} <small>(esta sesión)</small>{{end}}</td>
+<td>{{range $i, $p := .Perms}}{{if $i}}, {{end}}{{perm $p}}{{end}}</td>
+<td>{{if .PhoneNames}}{{range $i, $n := .PhoneNames}}{{if $i}}, {{end}}{{$n}}{{end}}{{else}}Todos{{end}}</td>
+<td>{{with .LastUsed}}{{template "time" .}}{{else}}Nunca{{end}}</td></tr>
+{{end}}</tbody></table></div>
+{{else}}<p class="muted">No hay llaves activas.</p>{{end}}
+
+<h2>Nueva API key</h2>
+<form method="post" action="/panel/keys" class="stack">
+<label>Nombre <input name="name" value="{{$v.Form.Name}}" required maxlength="80" autocomplete="off" placeholder="Por ejemplo: facturación"></label>
+{{template "access" $v}}
+<p><button>Crear</button></p>
+</form>
+
+{{if $v.Revoked}}<h2>Revocadas</h2>
+<ul class="plain">{{range $v.Revoked}}<li>{{.Name}} <small>revocada {{template "time" .RevokedAt}}</small></li>{{end}}</ul>{{end}}
+{{end}}

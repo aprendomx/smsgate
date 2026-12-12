@@ -14,3 +14,10 @@ document.addEventListener("submit", (e) => {
 });
 
 if (document.querySelector(".chat") && !location.search) scrollTo(0, document.body.scrollHeight);
+
+document.addEventListener("click", async (e) => {
+  const id = e.target.dataset?.copy;
+  if (!id) return;
+  await navigator.clipboard.writeText(document.getElementById(id).textContent);
+  e.target.textContent = "Copiada";
+});

@@ -1,0 +1,16 @@
+{{define "title"}}{{.Data.Key.Name}}{{end}}
+{{define "head"}}<h1>{{.Data.Key.Name}}</h1>{{end}}
+{{define "live"}}{{$v := .Data}}{{$k := $v.Key}}
+<p class="muted">Creada {{template "time" $k.CreatedAt}} · último uso {{with $k.LastUsed}}{{template "time" .}}{{else}}nunca{{end}} · <code>{{$k.ID}}</code></p>
+{{with $v.Error}}<p class="alert" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/panel/keys/{{path $k.ID}}" class="stack">
+<input type="hidden" name="name" value="{{$k.Name}}">
+{{template "access" $v}}
+<p><button>Guardar</button> <a href="/panel/keys">Cancelar</a></p>
+</form>
+<h2>Revocar</h2>
+{{if eq $k.ID $v.Self}}<p class="muted">Es la llave con la que entraste: no puedes revocarla ni quitarle admin.</p>
+{{else}}<p class="muted">Los sistemas que la usan dejan de funcionar de inmediato. No se puede deshacer.</p>
+<form method="post" action="/panel/keys/{{path $k.ID}}/revoke" data-confirm="¿Revocar la llave «{{$k.Name}}»? No se puede deshacer.">
+<button class="danger">Revocar</button></form>{{end}}
+{{end}}

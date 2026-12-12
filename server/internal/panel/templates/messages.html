@@ -9,7 +9,7 @@
 </form>{{end}}
 {{define "live"}}
 {{if .Data.List}}
-<div class="scroll"><table>
+<div class="scroll"><table class="sent">
 <thead><tr><th>Creado</th><th>Para</th><th>Mensaje</th><th>Estado</th></tr></thead>
 <tbody>
 {{range .Data.List}}<tr><td>{{template "time" .CreatedAt}}</td>

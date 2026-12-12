@@ -1,0 +1,12 @@
+{{define "access"}}
+<fieldset><legend>Permisos</legend>
+<label class="check"><input type="checkbox" name="perm" value="send"{{if has .Form.Perms "send"}} checked{{end}}> Enviar <small>crear mensajes</small></label>
+<label class="check"><input type="checkbox" name="perm" value="read"{{if has .Form.Perms "read"}} checked{{end}}> Leer <small>consultar mensajes, recibidos y teléfonos</small></label>
+<label class="check"><input type="checkbox" name="perm" value="admin"{{if has .Form.Perms "admin"}} checked{{end}}> Admin <small>todo, incluido este panel</small></label>
+</fieldset>
+<fieldset><legend>Teléfonos</legend>
+<p class="muted">Con teléfonos marcados, la llave solo envía por ellos y solo ve sus mensajes. Sin ninguno, usa todos. Una llave admin siempre usa todos.</p>
+{{range .Phones}}<label class="check"><input type="checkbox" name="phone" value="{{.ID}}"{{if has $.Form.Phones .ID}} checked{{end}}> {{.Name}} <small>{{.ID}}</small></label>
+{{else}}<p class="muted">No hay teléfonos activos.</p>{{end}}
+</fieldset>
+{{end}}
