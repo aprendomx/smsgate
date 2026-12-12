@@ -64,7 +64,7 @@ func (a *api) legacySend(w http.ResponseWriter, r *http.Request, k store.APIKey)
 		}
 		to[i] = n
 	}
-	acc, rej, err := a.store.CreateMessages(r.Context(), store.NewMessages{APIKeyID: k.ID, To: to, Content: req.Message})
+	acc, rej, err := a.store.CreateMessages(r.Context(), store.NewMessages{APIKeyID: k.ID, To: to, Content: req.Message, Phones: k.Phones})
 	if err != nil {
 		return err
 	}
@@ -95,8 +95,11 @@ func (a *api) legacySend(w http.ResponseWriter, r *http.Request, k store.APIKey)
 	return nil
 }
 
-func (a *api) legacyJob(w http.ResponseWriter, r *http.Request, _ store.APIKey) error {
+func (a *api) legacyJob(w http.ResponseWriter, r *http.Request, k store.APIKey) error {
 	m, err := a.store.Message(r.Context(), r.PathValue("id"))
+	if err == nil && !k.Sees(m.PhoneID) {
+		err = store.ErrNotFound
+	}
 	if err != nil {
 		return err
 	}

@@ -86,11 +86,12 @@ func (s *Store) InboundByID(ctx context.Context, id string) (Inbound, error) {
 	return one(collect(ctx, s.db, scanInbound, inboundCols+` WHERE id = ?`, id))
 }
 
-// InboundList lista los recibidos, del más reciente al más antiguo.
-func (s *Store) InboundList(ctx context.Context, from string, p Page) ([]Inbound, error) {
+// InboundList lista los recibidos por phones (vacío, todos), del más reciente al más antiguo.
+func (s *Store) InboundList(ctx context.Context, from string, phones []string, p Page) ([]Inbound, error) {
 	since, at, id, limit := p.args()
 	return collect(ctx, s.db, scanInbound, inboundCols+` WHERE (?1 = '' OR from_number = ?1) AND received_at >= ?2
-		AND (received_at, id) < (?3, ?4) ORDER BY received_at DESC, id DESC LIMIT ?5`, from, since, at, id, limit)
+		AND (received_at, id) < (?3, ?4) AND (?6 = '' OR phone_id IN (SELECT value FROM json_each(?6)))
+		ORDER BY received_at DESC, id DESC LIMIT ?5`, from, since, at, id, limit, scope(phones))
 }
 
 // Item es un mensaje de una conversación.
@@ -100,19 +101,22 @@ type Item struct {
 	Content   string       `json:"content"`
 	Status    *core.Status `json:"status,omitempty"`
 	At        core.Time    `json:"at"`
+	PhoneID   string       `json:"phone_id"`
 }
 
-// Conversation devuelve los mensajes con un número, del más reciente al más antiguo.
-func (s *Store) Conversation(ctx context.Context, number string, p Page) ([]Item, error) {
+// Conversation devuelve los mensajes con un número que pasaron por phones
+// (vacío, todos), del más reciente al más antiguo.
+func (s *Store) Conversation(ctx context.Context, number string, phones []string, p Page) ([]Item, error) {
 	_, at, id, limit := p.args()
 	return collect(ctx, s.db, func(scan func(...any) error) (i Item, err error) {
-		err = scan(&i.Direction, &i.ID, &i.Content, &i.Status, &i.At)
+		err = scan(&i.Direction, &i.ID, &i.Content, &i.Status, &i.At, &i.PhoneID)
 		return i, err
 	}, `SELECT * FROM (
-			SELECT 'outbound', id, content, status, created_at AS at FROM messages WHERE to_number = ?1
+			SELECT 'outbound', id, content, status, created_at AS at, phone_id FROM messages WHERE to_number = ?1
 			UNION ALL
-			SELECT 'inbound', id, content, NULL, received_at FROM inbound_messages WHERE from_number = ?1
-		) WHERE (at, id) < (?2, ?3) ORDER BY at DESC, id DESC LIMIT ?4`, number, at, id, limit)
+			SELECT 'inbound', id, content, NULL, received_at, phone_id FROM inbound_messages WHERE from_number = ?1
+		) WHERE (at, id) < (?2, ?3) AND (?5 = '' OR phone_id IN (SELECT value FROM json_each(?5)))
+		ORDER BY at DESC, id DESC LIMIT ?4`, number, at, id, limit, scope(phones))
 }
 
 // Thread resume la conversación con un número.
@@ -138,7 +142,7 @@ func (s *Store) Threads(ctx context.Context, p Page) ([]Thread, error) {
 		return nil, err
 	}
 	for i := range list {
-		items, err := s.Conversation(ctx, list[i].Number, Page{Limit: 1})
+		items, err := s.Conversation(ctx, list[i].Number, nil, Page{Limit: 1})
 		if err != nil {
 			return nil, err
 		}

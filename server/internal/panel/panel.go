@@ -120,7 +120,7 @@ func (p *panel) with(h handler) http.Handler {
 		s, ok := p.sessions.get(r)
 		if ok {
 			var err error
-			if ok, err = p.store.APIKeyActive(r.Context(), s.keyID); err != nil {
+			if ok, err = p.store.APIKeyIsAdmin(r.Context(), s.keyID); err != nil {
 				p.fail(w, err)
 				return
 			}
@@ -187,7 +187,7 @@ func (p *panel) conversation(w http.ResponseWriter, r *http.Request, _ session) 
 	if n, err := core.NormalizeNumber(number); err == nil {
 		number = n
 	}
-	list, err := p.store.Conversation(r.Context(), number, pg)
+	list, err := p.store.Conversation(r.Context(), number, nil, pg)
 	if err != nil {
 		return err
 	}

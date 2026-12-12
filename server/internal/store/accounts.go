@@ -173,6 +173,7 @@ type APIKey struct {
 	ID        string
 	Name      string
 	Perms     []string
+	Phones    []string // teléfonos a los que se limita; vacío, todos
 	CreatedAt core.Time
 	LastUsed  *core.Time
 	RevokedAt *core.Time
@@ -184,30 +185,106 @@ func (k APIKey) Can(perm string) bool {
 	return slices.Contains(k.Perms, perm) || slices.Contains(k.Perms, PermAdmin)
 }
 
-const apiKeyCols = `SELECT id, name, perms, created_at, last_used, revoked_at, hash FROM api_keys`
+// Sees indica si la llave puede ver lo que pasa por un teléfono.
+func (k APIKey) Sees(phoneID string) bool {
+	return len(k.Phones) == 0 || slices.Contains(k.Phones, phoneID)
+}
+
+const apiKeyCols = `SELECT id, name, perms, created_at, last_used, revoked_at, hash,
+	coalesce((SELECT group_concat(phone_id) FROM api_key_phones p WHERE p.api_key_id = api_keys.id), '') FROM api_keys`
 
 func scanAPIKey(scan func(...any) error) (k APIKey, err error) {
-	var perms string
-	err = scan(&k.ID, &k.Name, &perms, &k.CreatedAt, &k.LastUsed, &k.RevokedAt, &k.hash)
-	k.Perms = splitList(perms)
+	var perms, phones string
+	err = scan(&k.ID, &k.Name, &perms, &k.CreatedAt, &k.LastUsed, &k.RevokedAt, &k.hash, &phones)
+	k.Perms, k.Phones = splitList(perms), splitList(phones)
+	slices.Sort(k.Phones)
 	return k, err
 }
 
-// AddAPIKey crea una llave; su valor no se puede recuperar después.
-func (s *Store) AddAPIKey(ctx context.Context, name, perms string) (id, key string, err error) {
+// scope convierte una lista de teléfonos en el arreglo JSON que reciben los
+// filtros SQL con json_each; la lista vacía da "", que no filtra.
+func scope(phones []string) string {
+	if len(phones) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(phones)
+	return string(b)
+}
+
+// setKeyAccess valida y guarda los permisos y teléfonos de una llave.
+func setKeyAccess(ctx context.Context, tx *sql.Tx, id, perms string, phones []string) error {
 	list := splitList(perms)
-	if strings.TrimSpace(name) == "" || len(list) == 0 {
-		return "", "", core.Errorf("invalid_request", "faltan el nombre o los permisos")
+	if len(list) == 0 {
+		return core.Errorf("invalid_request", "elige al menos un permiso")
 	}
 	for _, p := range list {
 		if p != PermSend && p != PermRead && p != PermAdmin {
-			return "", "", core.Errorf("invalid_request", "permiso desconocido: %s", p)
+			return core.Errorf("invalid_request", "permiso desconocido: %s", p)
 		}
 	}
+	slices.Sort(list)
+	phones = slices.Compact(slices.Sorted(slices.Values(slices.DeleteFunc(slices.Clone(phones), func(p string) bool {
+		return strings.TrimSpace(p) == ""
+	}))))
+	if slices.Contains(list, PermAdmin) && len(phones) > 0 {
+		return core.Errorf("invalid_request", "una llave admin ve todos los teléfonos: quita admin o los teléfonos")
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE api_keys SET perms = ? WHERE id = ?`, strings.Join(list, ","), id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM api_key_phones WHERE api_key_id = ?`, id); err != nil {
+		return err
+	}
+	for _, ph := range phones {
+		var ok bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM phones WHERE id = ? AND revoked_at IS NULL)`, ph).Scan(&ok); err != nil {
+			return err
+		} else if !ok {
+			return core.Errorf("invalid_request", "el teléfono %s no existe o está revocado", ph)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO api_key_phones (api_key_id, phone_id) VALUES (?,?)`, id, ph); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AddAPIKey crea una llave; su valor no se puede recuperar después. Con
+// teléfonos, la llave solo envía por ellos y solo ve lo suyo.
+func (s *Store) AddAPIKey(ctx context.Context, name, perms string, phones ...string) (id, key string, err error) {
+	if name = strings.TrimSpace(name); name == "" {
+		return "", "", core.Errorf("invalid_request", "falta el nombre")
+	}
 	id, key = newID(), core.NewToken(core.APIKeyPrefix)
-	_, err = s.db.ExecContext(ctx, `INSERT INTO api_keys (id, name, hash, perms, created_at) VALUES (?,?,?,?,?)`,
-		id, name, core.HashToken(key), strings.Join(list, ","), s.now())
-	return id, key, err
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO api_keys (id, name, hash, perms, created_at) VALUES (?,?,?,'',?)`,
+			id, name, core.HashToken(key), s.now()); err != nil {
+			return err
+		}
+		return setKeyAccess(ctx, tx, id, perms, phones)
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return id, key, nil
+}
+
+// UpdateAPIKey cambia los permisos y teléfonos de una llave activa.
+func (s *Store) UpdateAPIKey(ctx context.Context, id, perms string, phones []string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var ok bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM api_keys WHERE id = ? AND revoked_at IS NULL)`, id).Scan(&ok); err != nil {
+			return err
+		} else if !ok {
+			return ErrNotFound
+		}
+		return setKeyAccess(ctx, tx, id, perms, phones)
+	})
+}
+
+// APIKey busca una llave por id, aunque esté revocada.
+func (s *Store) APIKey(ctx context.Context, id string) (APIKey, error) {
+	return one(collect(ctx, s.db, scanAPIKey, apiKeyCols+` WHERE id = ?`, id))
 }
 
 // APIKeys lista todas las llaves.
@@ -232,10 +309,13 @@ func (s *Store) APIKeyByToken(ctx context.Context, token string) (APIKey, error)
 	return k, err
 }
 
-// APIKeyActive indica si la llave existe y no está revocada.
-func (s *Store) APIKeyActive(ctx context.Context, id string) (ok bool, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM api_keys WHERE id = ? AND revoked_at IS NULL)`, id).Scan(&ok)
-	return ok, err
+// APIKeyIsAdmin indica si la llave existe, no está revocada y tiene el permiso admin.
+func (s *Store) APIKeyIsAdmin(ctx context.Context, id string) (bool, error) {
+	k, err := s.APIKey(ctx, id)
+	if err == ErrNotFound {
+		return false, nil
+	}
+	return err == nil && k.RevokedAt == nil && slices.Contains(k.Perms, PermAdmin), err
 }
 
 // RevokeAPIKey invalida una llave.

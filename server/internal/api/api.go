@@ -127,6 +127,7 @@ func (a *api) createMessages(w http.ResponseWriter, r *http.Request, k store.API
 	}
 	acc, rej, err := a.store.CreateMessages(r.Context(), store.NewMessages{
 		APIKeyID: k.ID, RequestID: req.RequestID, To: req.To, Content: req.Content, PhoneID: req.PhoneID, SIM: req.SIM,
+		Phones: k.Phones,
 	})
 	if err != nil {
 		return err
@@ -143,21 +144,24 @@ func (a *api) createMessages(w http.ResponseWriter, r *http.Request, k store.API
 	return nil
 }
 
-func (a *api) getMessage(w http.ResponseWriter, r *http.Request, _ store.APIKey) error {
+func (a *api) getMessage(w http.ResponseWriter, r *http.Request, k store.APIKey) error {
 	m, err := a.store.Message(r.Context(), r.PathValue("id"))
+	if err == nil && !k.Sees(m.PhoneID) {
+		err = store.ErrNotFound
+	}
 	if err == nil {
 		httpx.WriteJSON(w, 200, m)
 	}
 	return err
 }
 
-func (a *api) listMessages(w http.ResponseWriter, r *http.Request, _ store.APIKey) error {
+func (a *api) listMessages(w http.ResponseWriter, r *http.Request, k store.APIKey) error {
 	q := r.URL.Query()
 	p, err := page(q)
 	if err != nil {
 		return err
 	}
-	f := store.MessageFilter{Status: core.Status(q.Get("status")), PhoneID: q.Get("phone_id"), Page: p}
+	f := store.MessageFilter{Status: core.Status(q.Get("status")), PhoneID: q.Get("phone_id"), Phones: k.Phones, Page: p}
 	if f.Status != "" && !f.Status.Valid() {
 		return core.Errorf("invalid_request", "status desconocido")
 	}
@@ -175,15 +179,18 @@ func (a *api) listMessages(w http.ResponseWriter, r *http.Request, _ store.APIKe
 	return nil
 }
 
-func (a *api) getInbound(w http.ResponseWriter, r *http.Request, _ store.APIKey) error {
+func (a *api) getInbound(w http.ResponseWriter, r *http.Request, k store.APIKey) error {
 	m, err := a.store.InboundByID(r.Context(), r.PathValue("id"))
+	if err == nil && !k.Sees(m.PhoneID) {
+		err = store.ErrNotFound
+	}
 	if err == nil {
 		httpx.WriteJSON(w, 200, m)
 	}
 	return err
 }
 
-func (a *api) listInbound(w http.ResponseWriter, r *http.Request, _ store.APIKey) error {
+func (a *api) listInbound(w http.ResponseWriter, r *http.Request, k store.APIKey) error {
 	p, err := page(r.URL.Query())
 	if err != nil {
 		return err
@@ -192,7 +199,7 @@ func (a *api) listInbound(w http.ResponseWriter, r *http.Request, _ store.APIKey
 	if n, err := number(from); err == nil { // si no es un número, puede ser un remitente como TELCEL
 		from = n
 	}
-	list, err := a.store.InboundList(r.Context(), from, p)
+	list, err := a.store.InboundList(r.Context(), from, k.Phones, p)
 	if err != nil {
 		return err
 	}
@@ -201,7 +208,7 @@ func (a *api) listInbound(w http.ResponseWriter, r *http.Request, _ store.APIKey
 	return nil
 }
 
-func (a *api) conversation(w http.ResponseWriter, r *http.Request, _ store.APIKey) error {
+func (a *api) conversation(w http.ResponseWriter, r *http.Request, k store.APIKey) error {
 	p, err := page(r.URL.Query())
 	if err != nil {
 		return err
@@ -214,7 +221,7 @@ func (a *api) conversation(w http.ResponseWriter, r *http.Request, _ store.APIKe
 	if err != nil {
 		return err
 	}
-	list, err := a.store.Conversation(r.Context(), n, p)
+	list, err := a.store.Conversation(r.Context(), n, k.Phones, p)
 	if err != nil {
 		return err
 	}
@@ -224,8 +231,9 @@ func (a *api) conversation(w http.ResponseWriter, r *http.Request, _ store.APIKe
 	return nil
 }
 
-func (a *api) phones(w http.ResponseWriter, r *http.Request, _ store.APIKey) error {
+func (a *api) phones(w http.ResponseWriter, r *http.Request, k store.APIKey) error {
 	list, err := a.store.Phones(r.Context(), false)
+	list = slices.DeleteFunc(list, func(p store.Phone) bool { return !k.Sees(p.ID) })
 	if err == nil {
 		httpx.WriteJSON(w, 200, map[string]any{"phones": list})
 	}

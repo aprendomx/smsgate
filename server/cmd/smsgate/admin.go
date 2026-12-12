@@ -120,11 +120,12 @@ func (a *app) phoneRevoke(ctx context.Context, args []string) error {
 func (a *app) keyAdd(ctx context.Context, args []string) error {
 	fs := flags()
 	perm := fs.String("perm", "", "")
+	phones := fs.String("phones", "", "")
 	pos, err := parse(fs, args, 1)
 	if err != nil {
 		return err
 	}
-	id, key, err := a.st.AddAPIKey(ctx, pos[0], *perm)
+	id, key, err := a.st.AddAPIKey(ctx, pos[0], *perm, strings.Split(*phones, ",")...)
 	if err != nil {
 		return err
 	}
@@ -142,9 +143,13 @@ func (a *app) keyList(ctx context.Context, args []string) error {
 	}
 	var rows [][]any
 	for _, k := range list {
-		rows = append(rows, []any{k.ID, k.Name, strings.Join(k.Perms, ","), local(&k.CreatedAt), local(k.LastUsed), local(k.RevokedAt)})
+		phones := "todos"
+		if len(k.Phones) > 0 {
+			phones = strings.Join(k.Phones, ",")
+		}
+		rows = append(rows, []any{k.ID, k.Name, strings.Join(k.Perms, ","), phones, local(&k.CreatedAt), local(k.LastUsed), local(k.RevokedAt)})
 	}
-	return table("ID\tNOMBRE\tPERMISOS\tCREADA\tÚLTIMO USO\tREVOCADA", rows)
+	return table("ID\tNOMBRE\tPERMISOS\tTELÉFONOS\tCREADA\tÚLTIMO USO\tREVOCADA", rows)
 }
 
 func (a *app) keyRevoke(ctx context.Context, args []string) error {
@@ -279,7 +284,7 @@ func (a *app) inbox(ctx context.Context, args []string) error {
 	if n, err := core.NormalizeNumber(*from); err == nil {
 		*from = n
 	}
-	list, err := a.st.InboundList(ctx, *from, store.Page{Limit: max(1, *limit)})
+	list, err := a.st.InboundList(ctx, *from, nil, store.Page{Limit: max(1, *limit)})
 	if err != nil {
 		return err
 	}

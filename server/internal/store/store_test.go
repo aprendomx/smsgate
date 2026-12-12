@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,7 +117,7 @@ func TestFilePermissionsAndReopen(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v, _ := s.SchemaVersion(context.Background()); v != 1 {
+		if v, _ := s.SchemaVersion(context.Background()); v != 2 {
 			t.Fatalf("versión %d", v)
 		}
 		_ = s.Close()
@@ -313,7 +314,7 @@ func TestInboundDedupAndReply(t *testing.T) {
 		t.Fatalf("in_reply_to = %v", m.InReplyTo)
 	}
 	e.inbound("i1", num, "OK")
-	list, err := e.InboundList(e.ctx, num, Page{Limit: 10})
+	list, err := e.InboundList(e.ctx, num, nil, Page{Limit: 10})
 	e.ok(err)
 	if len(list) != 2 || list[0].ID != "i1" {
 		t.Fatalf("%+v", list)
@@ -406,7 +407,7 @@ func TestPagination(t *testing.T) {
 		t.Fatalf("%v\n%v", got, want)
 	}
 	e.inbound("i1", num, "OK")
-	c, err := e.Conversation(e.ctx, num, Page{Limit: 2})
+	c, err := e.Conversation(e.ctx, num, nil, Page{Limit: 2})
 	e.ok(err)
 	if len(c) != 2 || c[0].Direction != "inbound" || c[0].Status != nil || c[1].Status == nil {
 		t.Fatalf("%+v", c)
@@ -499,5 +500,72 @@ func TestThreads(t *testing.T) {
 	}
 	if len(seen) != 3 || seen["+525511111111"].Count != 2 || seen["TELCEL"].Last.Content != "saldo" {
 		t.Fatalf("%+v", seen)
+	}
+}
+
+func TestKeyScope(t *testing.T) {
+	e := setup(t)
+	two, _, err := e.AddPhone(e.ctx, "dos", "")
+	e.ok(err)
+	_, _, err = e.AddAPIKey(e.ctx, "x", "admin", two)
+	e.code(err, "invalid_request") // admin siempre ve todo
+	_, _, err = e.AddAPIKey(e.ctx, "x", "send", "nada")
+	e.code(err, "invalid_request")
+	id, tok, err := e.AddAPIKey(e.ctx, "solo dos", "send,read", two, two, "")
+	e.ok(err)
+	k, err := e.APIKeyByToken(e.ctx, tok)
+	e.ok(err)
+	if !slices.Equal(k.Phones, []string{two}) || k.Sees(e.phone) || !k.Sees(two) {
+		t.Fatalf("%+v", k)
+	}
+
+	// Con dos teléfonos activos, la llave limitada no necesita phone_id.
+	send := func(phone string) ([]Accepted, error) {
+		a, _, err := e.CreateMessages(e.ctx, NewMessages{APIKeyID: id, To: []string{num}, Content: "x", PhoneID: phone, Phones: k.Phones})
+		return a, err
+	}
+	a, err := send("")
+	e.ok(err)
+	if a[0].PhoneID != two {
+		t.Fatal(a[0].PhoneID)
+	}
+	_, err = send(e.phone)
+	e.code(err, "forbidden")
+	_, _, err = e.CreateMessages(e.ctx, NewMessages{To: []string{num}, Content: "x"})
+	e.code(err, "invalid_request") // sin límite y con dos teléfonos falta phone_id
+
+	_, _, err = e.CreateMessages(e.ctx, NewMessages{To: []string{num}, Content: "de uno", PhoneID: e.phone})
+	e.ok(err)
+	list, err := e.Messages(e.ctx, MessageFilter{Phones: k.Phones, Page: Page{Limit: 10}})
+	e.ok(err)
+	if len(list) != 1 || list[0].PhoneID != two {
+		t.Fatalf("%+v", list)
+	}
+	e.inbound("i1", num, "para uno")
+	conv, err := e.Conversation(e.ctx, num, k.Phones, Page{Limit: 10})
+	e.ok(err)
+	if len(conv) != 1 || conv[0].PhoneID != two {
+		t.Fatalf("%+v", conv)
+	}
+	in, err := e.InboundList(e.ctx, "", k.Phones, Page{Limit: 10})
+	e.ok(err)
+	if len(in) != 0 {
+		t.Fatalf("%+v", in)
+	}
+
+	e.ok(e.UpdateAPIKey(e.ctx, id, "read", nil))
+	k, err = e.APIKey(e.ctx, id)
+	e.ok(err)
+	if len(k.Phones) != 0 || !slices.Equal(k.Perms, []string{"read"}) {
+		t.Fatalf("%+v", k)
+	}
+	e.ok(e.RevokePhone(e.ctx, two))
+	e.code(e.UpdateAPIKey(e.ctx, id, "send", []string{two}), "invalid_request")
+	e.ok(e.RevokeAPIKey(e.ctx, id))
+	if err := e.UpdateAPIKey(e.ctx, id, "send", nil); err != ErrNotFound {
+		t.Fatal(err)
+	}
+	if ok, err := e.APIKeyIsAdmin(e.ctx, id); ok || err != nil {
+		t.Fatal(ok, err)
 	}
 }

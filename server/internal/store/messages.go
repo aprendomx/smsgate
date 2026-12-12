@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -59,7 +60,8 @@ type NewMessages struct {
 	RequestID string // solo se usa con APIKeyID
 	To        []string
 	Content   string
-	PhoneID   string // vacío para usar el único teléfono activo
+	PhoneID   string   // vacío para usar el único teléfono activo
+	Phones    []string // los de la llave; vacío, cualquiera
 	SIM       *int
 }
 
@@ -149,7 +151,7 @@ func (s *Store) CreateMessages(ctx context.Context, r NewMessages) ([]Accepted, 
 				continue
 			}
 			if phoneID == "" {
-				if phoneID, err = pickPhone(ctx, tx, r.PhoneID); err != nil {
+				if phoneID, err = pickPhone(ctx, tx, r.PhoneID, r.Phones); err != nil {
 					return err
 				}
 			}
@@ -173,8 +175,12 @@ func (s *Store) CreateMessages(ctx context.Context, r NewMessages) ([]Accepted, 
 	return accepted, rejected, nil
 }
 
-func pickPhone(ctx context.Context, tx *sql.Tx, want string) (string, error) {
-	phones, err := collect(ctx, tx, scanPhone, phoneCols+` WHERE revoked_at IS NULL AND (? = '' OR id = ?) LIMIT 2`, want, want)
+func pickPhone(ctx context.Context, tx *sql.Tx, want string, allowed []string) (string, error) {
+	if want != "" && len(allowed) > 0 && !slices.Contains(allowed, want) {
+		return "", core.Errorf("forbidden", "la llave no puede usar ese teléfono")
+	}
+	phones, err := collect(ctx, tx, scanPhone, phoneCols+` WHERE revoked_at IS NULL AND (?1 = '' OR id = ?1)
+		AND (?2 = '' OR id IN (SELECT value FROM json_each(?2))) LIMIT 2`, want, scope(allowed))
 	if err != nil {
 		return "", err
 	}
@@ -183,6 +189,8 @@ func pickPhone(ctx context.Context, tx *sql.Tx, want string) (string, error) {
 		return phones[0].ID, nil
 	case want != "":
 		return "", core.Errorf("invalid_request", "phone_id no existe")
+	case len(phones) == 0 && len(allowed) > 0:
+		return "", core.Errorf("no_phone", "los teléfonos de esta llave están revocados")
 	case len(phones) == 0:
 		return "", core.Errorf("no_phone", "no hay teléfonos dados de alta")
 	}
@@ -501,6 +509,7 @@ type MessageFilter struct {
 	Status  core.Status
 	PhoneID string
 	To      string
+	Phones  []string // los de la llave; vacío, todos
 	Page
 }
 
@@ -509,5 +518,6 @@ func (s *Store) Messages(ctx context.Context, f MessageFilter) ([]Message, error
 	since, at, id, limit := f.args()
 	return collect(ctx, s.db, scanMessage, messageCols+` WHERE (?1 = '' OR status = ?1) AND (?2 = '' OR phone_id = ?2)
 		AND (?3 = '' OR to_number = ?3) AND created_at >= ?4 AND (created_at, id) < (?5, ?6)
-		ORDER BY created_at DESC, id DESC LIMIT ?7`, f.Status, f.PhoneID, f.To, since, at, id, limit)
+		AND (?8 = '' OR phone_id IN (SELECT value FROM json_each(?8)))
+		ORDER BY created_at DESC, id DESC LIMIT ?7`, f.Status, f.PhoneID, f.To, since, at, id, limit, scope(f.Phones))
 }

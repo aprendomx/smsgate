@@ -21,7 +21,7 @@ const usage = `Uso:
   smsgate migrate
   smsgate phone add "nombre" [--number +52...] [--url https://...]
   smsgate phone list | revoke <id>
-  smsgate apikey add "nombre" --perm send,read
+  smsgate apikey add "nombre" --perm send,read [--phones <id>,<id>]
   smsgate apikey list | revoke <id>
   smsgate webhook add https://... --events message.delivered,message.received [--no-content]
   smsgate webhook list | test <id> | remove <id>
