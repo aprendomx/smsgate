@@ -15,8 +15,19 @@ nadie puede entrar.
 | Conversaciones | enviados y recibidos, agrupados por número |
 | Enviados | filtro por estado y número; historial de cada mensaje |
 | Teléfonos | conexión, batería, señal, SIM y versión de la app |
+| API keys | crear, cambiar permisos y teléfonos, revocar |
 
 Las páginas se actualizan cada 10 s y muestran las horas en la zona de tu navegador.
+
+## API keys
+
+Una llave nueva se muestra una sola vez, al crearla. Cada llave tiene permisos (Enviar,
+Leer, Admin) y, opcionalmente, teléfonos: con teléfonos marcados solo envía por ellos y
+solo ve sus mensajes, así cada sistema o cliente ve lo suyo. Sin teléfonos usa todos.
+Una llave Admin siempre usa todos.
+
+La llave con la que entraste no se puede revocar ni perder Admin desde el panel. Si
+otra sesión le quita Admin o la revoca, esa sesión termina en la siguiente página.
 
 ## Reenvío
 

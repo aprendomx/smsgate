@@ -8,7 +8,10 @@ Estado: aprobado e implementado.
   aleatorios en base64url.
 - Permisos: `send` para enviar, `read` para consultar. `admin` incluye ambos
   y da acceso al [panel web](panel.md); ningún endpoint de la API lo exige.
-- Una llave con `read` ve **todos** los mensajes, no solo los que creó.
+- Una llave puede limitarse a uno o varios teléfonos (`apikey add --phones` o el
+  panel). Entonces solo envía por ellos y solo ve sus mensajes, recibidos,
+  conversaciones y teléfonos; lo demás responde `404`. Sin teléfonos ve **todos** los
+  mensajes, no solo los que creó. Una llave `admin` no se puede limitar.
 - Body de 64 KiB como máximo. Fechas en RFC 3339 UTC.
 
 ### Errores
@@ -64,7 +67,7 @@ Permiso: `send`.
 |---|---|
 | `to` | string o lista de hasta 100; los repetidos se ignoran |
 | `content` | de 1 a 10 partes (hasta 1530 caracteres GSM-7 o 670 con emojis o ciertos acentos) |
-| `phone_id` | opcional si hay un solo teléfono activo; obligatorio si hay varios |
+| `phone_id` | opcional si hay un solo teléfono activo (o la llave se limita a uno); obligatorio si hay varios. Uno fuera de los de la llave da `403` |
 | `sim` | opcional, subscription id |
 | `request_id` | opcional, hasta 128 caracteres |
 
@@ -347,4 +350,5 @@ Respuesta `202`:
 | `GET /health` | `backend`, `ready`, `queued`, `status`, `error` | `ok`, `phones_online` |
 | `POST /webhooks/httpsms` | presente | no existe |
 
-Con varios teléfonos activos `/send` responde `400`, porque no permite elegir uno.
+Con varios teléfonos activos `/send` responde `400`, porque no permite elegir uno,
+salvo que la llave se limite a un solo teléfono.
