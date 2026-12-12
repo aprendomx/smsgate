@@ -69,3 +69,7 @@ make test      # Go (incluye punta a punta) y Android
 make lint
 make release   # linux/amd64, linux/arm64 y darwin/arm64
 ```
+
+## Licencia
+
+[MIT](LICENSE).
