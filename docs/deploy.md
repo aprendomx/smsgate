@@ -114,6 +114,20 @@ números.
 | `SMSGATE_TRUSTED_PROXIES` | `127.0.0.0/8,::1/128` | de quién se acepta `X-Forwarded-For` |
 | `SMSGATE_LOG_LEVEL` | `info` | |
 
+## Con un nginx que ya ocupa los puertos 80 y 443
+
+Si el servidor ya tiene nginx (por ejemplo, con WordOps), no instales Caddy: smsgate
+se publica como un sitio más. En `deploy/nginx/` hay un ejemplo:
+
+- `00-smsgate.conf` va en `/etc/nginx/conf.d/` (debe cargarse antes que el sitio). Define un log que oculta los números
+  de teléfono de las URLs y quita las query strings, con el formato `rt_cache` de
+  WordOps para que fail2ban lo siga leyendo.
+- `sms.example.com.conf` es el sitio: proxy a `127.0.0.1:8080`, WebSocket, timeouts de
+  120 s (mayores que el long-polling) y body de 300 KB.
+
+Saca el certificado antes de activar el sitio, con el método que ya use el servidor
+(certbot o acme.sh con webroot `/var/www/html`), y luego `nginx -t && systemctl reload nginx`.
+
 ## Docker (opcional)
 
 ```bash
