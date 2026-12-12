@@ -14,10 +14,22 @@ nadie puede entrar.
 |---|---|
 | Conversaciones | enviados y recibidos, agrupados por número |
 | Enviados | filtro por estado y número; historial de cada mensaje |
-| Teléfonos | conexión, batería, señal, SIM y versión de la app |
+| Teléfonos | conexión, batería, señal, SIM y versión de la app; alta con QR, nuevo QR y revocar |
 | API keys | crear, cambiar permisos y teléfonos, revocar |
 
 Las páginas se actualizan cada 10 s y muestran las horas en la zona de tu navegador.
+
+## Teléfonos
+
+**Agregar teléfono** da de alta uno y muestra su QR para escanearlo con la app. El QR
+lleva la URL de `SMSGATE_PUBLIC_URL` (o la del navegador, si no está definida) y el
+token, y se muestra una sola vez: recargar la página no lo vuelve a mostrar.
+
+**Nuevo QR** cambia el token de un teléfono existente: el teléfono se desconecta en ese
+momento y hay que escanear el QR nuevo. Conserva su id, sus mensajes y las API keys
+asociadas. Sirve si se perdió el QR o se cambió de aparato.
+
+**Revocar** desconecta el teléfono y falla sus mensajes pendientes. No se puede deshacer.
 
 ## API keys
 
