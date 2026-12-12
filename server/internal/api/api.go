@@ -28,7 +28,8 @@ type api struct {
 }
 
 // New arma el handler con todas las rutas del servidor.
-func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger) http.Handler {
+// publicURL es la dirección del servidor que el panel pone en los QR de alta.
+func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger, publicURL string) http.Handler {
 	a := &api{st, hub, auth, log}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", a.health)
@@ -43,7 +44,7 @@ func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger) ht
 	mux.Handle("GET /v1/phones", a.with(store.PermRead, a.phones))
 	mux.Handle("POST /send", a.legacy(store.PermSend, a.legacySend))
 	mux.Handle("GET /jobs/{id}", a.legacy(store.PermRead, a.legacyJob))
-	mux.Handle("/panel/", panel.New(st, hub, auth, log))
+	mux.Handle("/panel/", panel.New(st, hub, auth, log, publicURL))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteError(w, log, core.Errorf("not_found", "ruta inexistente"))
 	})

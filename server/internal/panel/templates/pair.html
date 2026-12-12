@@ -1,0 +1,15 @@
+{{define "title"}}Vincular {{.Data.Name}}{{end}}
+{{define "head"}}<h1>Vincular «{{.Data.Name}}»</h1>{{end}}
+{{define "live"}}{{$v := .Data}}
+<div class="pair">
+{{$v.QR}}
+<div>
+<p>{{if $v.New}}Teléfono dado de alta.{{else}}El token anterior ya no sirve.{{end}} En la app smsgate, toca <b>Escanear QR</b> y apunta a este código.</p>
+<p class="alert">Se muestra una sola vez: no recargues ni compartas esta página. Si la cierras antes de escanear, usa «Nuevo QR».</p>
+<details><summary>Capturar a mano</summary>
+<dl><dt>URL</dt><dd><code>{{$v.URL}}</code></dd><dt>Token</dt><dd><code id="pair-token">{{$v.Token}}</code> <button type="button" data-copy="pair-token">Copiar</button></dd></dl>
+</details>
+<p><a href="/panel/phones">Ya lo escaneé</a></p>
+</div>
+</div>
+{{end}}

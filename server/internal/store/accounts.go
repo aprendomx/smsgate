@@ -64,6 +64,18 @@ func (s *Store) AddPhone(ctx context.Context, name, number string) (id, token st
 	return id, token, err
 }
 
+// RotatePhoneToken da un token nuevo a un teléfono activo; el anterior deja de
+// servir. Conserva el id, los mensajes y las llaves asociadas.
+func (s *Store) RotatePhoneToken(ctx context.Context, id string) (token string, err error) {
+	token = core.NewToken(core.PhoneTokenPrefix)
+	err = affected(s.db.ExecContext(ctx, `UPDATE phones SET token_hash = ?, online = 0 WHERE id = ? AND revoked_at IS NULL`,
+		core.HashToken(token), id))
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
 // Phones lista los teléfonos activos, o también los revocados.
 func (s *Store) Phones(ctx context.Context, withRevoked bool) ([]Phone, error) {
 	return collect(ctx, s.db, scanPhone, phoneCols+` WHERE revoked_at IS NULL OR ? ORDER BY id`, withRevoked)

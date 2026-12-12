@@ -66,7 +66,7 @@ func start(t *testing.T) *world {
 	log := slog.New(slog.NewTextHandler(w.logs, nil))
 	auth := &httpx.Auth{Store: w.st, Log: log}
 	hub := phone.NewHub(w.st, auth, log, phone.Options{RatePerMin: 100, AckTimeout: 300 * time.Millisecond})
-	w.srv = httptest.NewServer(api.New(w.st, hub, auth, log))
+	w.srv = httptest.NewServer(api.New(w.st, hub, auth, log, ""))
 	hook := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		var e map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&e)

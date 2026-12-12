@@ -132,6 +132,17 @@ func (h *Hub) WakeAll() {
 	}
 }
 
+// Disconnect cierra la sesión de un teléfono cuyo token ya no sirve.
+func (h *Hub) Disconnect(phoneID, reason string) {
+	h.mu.Lock()
+	s := h.sessions[phoneID]
+	h.mu.Unlock()
+	if s != nil {
+		h.log.Info("teléfono desconectado", "phone", phoneID, "reason", reason)
+		s.close(proto.CloseRevoked, reason)
+	}
+}
+
 func (h *Hub) closeRevoked(ctx context.Context) {
 	for _, s := range h.all() {
 		if ok, err := h.store.PhoneActive(ctx, s.phone); err == nil && !ok {

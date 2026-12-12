@@ -1,7 +1,7 @@
 {{define "title"}}Teléfonos{{end}}
 {{define "head"}}<h1>Teléfonos</h1>{{end}}
 {{define "live"}}
-{{range .Data}}<section class="phone">
+{{range .Data.Phones}}<section class="phone">
 <h2>{{.Name}} <span class="badge {{if .Online}}delivered{{else}}failed{{end}}">{{if .Online}}En línea{{else}}Sin conexión{{end}}</span></h2>
 <dl>
 {{with .Number}}<dt>Número</dt><dd>{{.}}</dd>{{end}}
@@ -13,6 +13,21 @@
 <dt>Versión</dt><dd>{{or .AppVersion "—"}}</dd>
 <dt>ID</dt><dd><code>{{.ID}}</code></dd>
 </dl>
+<div class="actions">
+<form method="post" action="/panel/phones/{{path .ID}}/token" data-confirm="¿Generar un QR nuevo para «{{.Name}}»? El teléfono se desconecta hasta que lo escanees.">
+<button>Nuevo QR</button></form>
+<form method="post" action="/panel/phones/{{path .ID}}/revoke" data-confirm="¿Revocar «{{.Name}}»? Sus mensajes pendientes fallan y deja de conectarse. No se puede deshacer.">
+<button class="danger">Revocar</button></form>
+</div>
 </section>
-{{else}}<p class="muted">No hay teléfonos. Da de alta uno en el servidor con <code>smsgate phone add "nombre"</code></p>{{end}}
+{{else}}<p class="muted">No hay teléfonos.</p>{{end}}
+{{end}}
+{{define "foot"}}{{$v := .Data}}
+<h2>Agregar teléfono</h2>
+{{with $v.Error}}<p class="alert" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/panel/phones" class="stack">
+<label>Nombre <input name="name" value="{{$v.Name}}" required maxlength="80" autocomplete="off" placeholder="Por ejemplo: oficina"></label>
+<label>Número <small>opcional</small> <input name="number" value="{{$v.Number}}" inputmode="tel" autocomplete="off" placeholder="5512345678"></label>
+<p><button>Agregar y mostrar QR</button></p>
+</form>
 {{end}}

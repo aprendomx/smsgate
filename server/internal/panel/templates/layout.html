@@ -29,6 +29,7 @@
 <div id="live"{{if .Refresh}} hx-get="" hx-trigger="every 10s" hx-select="#live" hx-swap="outerHTML"{{end}}>
 {{template "live" .}}
 </div>
+{{block "foot" .}}{{end}}
 </main>
 </body>
 </html>

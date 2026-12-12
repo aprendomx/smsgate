@@ -78,3 +78,47 @@ func isLocal(r *http.Request) bool {
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	return host == "localhost" || ip != nil && ip.IsLoopback()
 }
+
+// pairings guarda los tokens recién creados hasta que su sesión los ve, para
+// que el QR se muestre en un GET (recargar no da de alta otro teléfono) y una
+// sola vez.
+type pairings struct {
+	mu   sync.Mutex
+	list map[string]pairing
+}
+
+type pairing struct {
+	token   string
+	isNew   bool
+	expires time.Time
+}
+
+const pairingTTL = 10 * time.Minute
+
+func pairingKey(r *http.Request, phoneID string) string {
+	c, _ := r.Cookie(cookieName) // with ya exigió la sesión
+	return string(core.HashToken(c.Value)) + "/" + phoneID
+}
+
+func (p *pairings) put(r *http.Request, phoneID, token string, isNew bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.list == nil {
+		p.list = map[string]pairing{}
+	}
+	for k, v := range p.list {
+		if time.Now().After(v.expires) {
+			delete(p.list, k)
+		}
+	}
+	p.list[pairingKey(r, phoneID)] = pairing{token, isNew, time.Now().Add(pairingTTL)}
+}
+
+func (p *pairings) take(r *http.Request, phoneID string) (pairing, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	k := pairingKey(r, phoneID)
+	v, ok := p.list[k]
+	delete(p.list, k)
+	return v, ok && time.Now().Before(v.expires)
+}

@@ -86,3 +86,9 @@ button.danger { background: var(--bad); border-color: var(--bad); color: var(--c
 .created p { margin: .25rem 0; }
 .created code { overflow-wrap: anywhere; font-size: 1rem; }
 .plain { list-style: none; padding: 0; }
+.actions { display: flex; gap: .5rem; margin-top: .75rem; }
+.pair { display: grid; grid-template-columns: minmax(0, 20rem) 1fr; gap: 1.5rem; align-items: start; }
+.qr { width: 100%; height: auto; border-radius: 8px; }
+.pair dl { display: grid; gap: .25rem; }
+.pair code { overflow-wrap: anywhere; }
+@media (max-width: 40rem) { .pair { grid-template-columns: 1fr; } }

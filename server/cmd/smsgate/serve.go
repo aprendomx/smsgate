@@ -24,7 +24,7 @@ func (a *app) serve(ctx context.Context, args []string) error {
 	auth := &httpx.Auth{Store: a.st, Log: log, Proxies: a.cfg.TrustedProxies}
 	hub := phone.NewHub(a.st, auth, log, phone.Options{RatePerMin: a.cfg.RatePerMin})
 	srv := &http.Server{
-		Handler:           api.New(a.st, hub, auth, log),
+		Handler:           api.New(a.st, hub, auth, log, a.cfg.PublicURL),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      45 * time.Second, // mayor que la espera del long-polling

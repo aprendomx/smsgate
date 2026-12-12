@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
-	"encoding/json"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -19,7 +18,6 @@ import (
 	"github.com/aprendomx/smsgate/server/internal/core"
 	"github.com/aprendomx/smsgate/server/internal/httpx"
 	"github.com/aprendomx/smsgate/server/internal/phone"
-	"github.com/aprendomx/smsgate/server/internal/proto"
 	"github.com/aprendomx/smsgate/server/internal/store"
 )
 
@@ -38,12 +36,14 @@ type panel struct {
 	auth     *httpx.Auth
 	log      *slog.Logger
 	sessions sessions
+	pairings pairings
 	pages    map[string]*template.Template
+	public   string // SMSGATE_PUBLIC_URL; vacía, se deduce de la petición
 }
 
 // New arma el panel. Se entra con una API key que tenga el permiso admin.
-func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger) http.Handler {
-	p := &panel{store: st, hub: hub, auth: auth, log: log, pages: map[string]*template.Template{}}
+func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger, publicURL string) http.Handler {
+	p := &panel{store: st, hub: hub, auth: auth, log: log, pages: map[string]*template.Template{}, public: publicURL}
 	static, err := fs.Sub(files, "static")
 	if err != nil {
 		panic(err)
@@ -61,7 +61,7 @@ func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger) ht
 		"perm":   func(p string) string { return permNames[p] },
 		"has":    func(list []string, v string) bool { return slices.Contains(list, v) },
 	}
-	for _, name := range []string{"login", "error", "conversations", "conversation", "messages", "message", "phones", "keys", "key"} {
+	for _, name := range []string{"login", "error", "conversations", "conversation", "messages", "message", "phones", "pair", "keys", "key"} {
 		p.pages[name] = template.Must(template.New("layout.html").Funcs(funcs).
 			ParseFS(files, "templates/layout.html", "templates/access.html", "templates/"+name+".html"))
 	}
@@ -81,6 +81,10 @@ func New(st *store.Store, hub *phone.Hub, auth *httpx.Auth, log *slog.Logger) ht
 	mux.Handle("GET /panel/messages/{id}", p.with(p.message))
 	mux.Handle("POST /panel/messages/{id}/resend", p.with(p.resend))
 	mux.Handle("GET /panel/phones", p.with(p.phones))
+	mux.Handle("POST /panel/phones", p.with(p.addPhone))
+	mux.Handle("POST /panel/phones/{id}/token", p.with(p.newPhoneToken))
+	mux.Handle("GET /panel/phones/{id}/pair", p.with(p.pairPage))
+	mux.Handle("POST /panel/phones/{id}/revoke", p.with(p.revokePhone))
 	mux.Handle("GET /panel/keys", p.with(p.keys))
 	mux.Handle("POST /panel/keys", p.with(p.createKey))
 	mux.Handle("GET /panel/keys/{id}", p.with(p.key))
@@ -282,26 +286,6 @@ func (p *panel) resend(w http.ResponseWriter, r *http.Request, s session) error 
 	p.hub.Wake(m.PhoneID)
 	p.log.Info("panel: reenvío", "api_key", s.keyID, "message", r.PathValue("id"), "new", m.ID)
 	http.Redirect(w, r, "/panel/messages/"+url.PathEscape(m.ID), http.StatusSeeOther)
-	return nil
-}
-
-func (p *panel) phones(w http.ResponseWriter, r *http.Request, _ session) error {
-	list, err := p.store.Phones(r.Context(), false)
-	if err != nil {
-		return err
-	}
-	type row struct {
-		store.Phone
-		Cards []proto.SIM
-	}
-	rows := make([]row, len(list))
-	for i, ph := range list {
-		rows[i].Phone = ph
-		if err := json.Unmarshal(ph.SIMs, &rows[i].Cards); err != nil {
-			return err
-		}
-	}
-	p.render(w, 200, "phones", view{"phones", true, "", rows})
 	return nil
 }
 
