@@ -13,7 +13,7 @@ cliente ──HTTPS──► Caddy ──► smsgate (VPS) ◄──WSS── ap
 | [docs/deploy.md](docs/deploy.md) | instalar el servidor en un VPS |
 | [docs/android.md](docs/android.md) | preparar el teléfono, permisos y firma |
 | [docs/api.md](docs/api.md) | API HTTP, webhooks y compatibilidad con `smsd.py` |
-| [docs/panel.md](docs/panel.md) | panel web: conversaciones, enviados, reenvío y teléfonos |
+| [docs/panel.md](docs/panel.md) | panel web: conversaciones, enviados, reenvío, alta de teléfonos con QR y API keys |
 | [docs/protocol.md](docs/protocol.md) | protocolo entre teléfono y servidor |
 | [examples/](examples/) | curl, Python, Go y verificación de webhooks |
 
@@ -31,13 +31,17 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put global sms_outgoing_check_max_count 1000
 adb shell settings put global sms_outgoing_check_interval_ms 60000
 
-# 3. En el VPS: dar de alta el teléfono y escanear el QR desde la app
+# 3. Dar de alta el teléfono y escanear el QR desde la app: en el VPS, o en el
+#    panel (Teléfonos → Agregar teléfono) con una llave admin
 smsgate phone add "android-oficina"
 
 # 4. Enviar, y contestar desde el otro teléfono
 smsgate send 5512345678 "Hola desde smsgate" --wait 60s
 smsgate inbox
 ```
+
+Con varios teléfonos, cada API key puede limitarse a los suyos: solo envía por ellos y
+solo ve sus mensajes ([docs/api.md](docs/api.md)).
 
 La app te lleva a Diagnóstico para conceder los permisos y quitar la restricción de
 batería.

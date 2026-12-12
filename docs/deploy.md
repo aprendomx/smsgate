@@ -53,12 +53,16 @@ es un envoltorio que ejecuta el CLI con ese usuario y su configuración.
 ## 4. Altas
 
 ```bash
+smsgate apikey add "panel" --perm admin    # para entrar a https://tu-dominio/panel/
 smsgate phone add "android-oficina"        # escanea el QR con la app
 smsgate apikey add "monitoreo" --perm send,read   # --phones <id> la limita a un teléfono
-smsgate apikey add "panel" --perm admin    # para entrar a https://tu-dominio/panel/
 smsgate webhook add https://... --events phone.offline,phone.online,message.received
 smsgate send 5512345678 "Prueba" --wait 60s
 ```
+
+Con la llave `panel`, las altas de teléfonos y de API keys también se hacen desde el
+[panel web](panel.md): el QR se muestra en el navegador y las llaves se limitan a
+teléfonos con casillas.
 
 ## 5. Respaldos
 
